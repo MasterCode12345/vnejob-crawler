@@ -1,0 +1,26 @@
+# PostgreSQL riêng cho demo crawler. Chỉ mở cổng trên 127.0.0.1.
+# Biến lấy từ .env (xem .env.example).
+services:
+  postgres:
+    image: postgres:16
+    container_name: vnejob-crawler-demo-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-crawler}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Hay dat POSTGRES_PASSWORD trong file .env}
+      POSTGRES_DB: vnejob_crawler_demo
+      TZ: Asia/Ho_Chi_Minh
+      PGTZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - vnejob_crawler_demo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d vnejob_crawler_demo"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  vnejob_crawler_demo_pgdata:
+    name: vnejob_crawler_demo_pgdata

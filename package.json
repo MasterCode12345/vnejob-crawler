@@ -1,0 +1,40 @@
+{
+  "name": "vnejob-crawler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Demo crawler tin tuyển dụng CareerViet -> staging PostgreSQL cho VnEJob",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "crawl": "tsx src/cli.ts crawl",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:migrate": "tsx src/cli.ts migrate",
+    "load": "tsx src/cli.ts load",
+    "export": "tsx src/cli.ts export",
+    "preview": "tsx src/cli.ts preview",
+    "daily": "tsx src/cli.ts crawl --today --with-companies && tsx src/cli.ts load && tsx src/cli.ts export && tsx src/cli.ts preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "dotenv": "^18.0.10",
+    "fast-xml-parser": "^5.12.1",
+    "p-limit": "^7.3.3",
+    "pg": "^8.23.1",
+    "robots-parser": "^3.1.2",
+    "sanitize-html": "^2.18.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "@types/sanitize-html": "^2.16.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

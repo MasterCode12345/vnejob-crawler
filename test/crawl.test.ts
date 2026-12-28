@@ -133,6 +133,17 @@ describe('runCrawl', () => {
     expect(r3.counts).toMatchObject({ written: 2, errors: 1 });
   });
 
+  it('--offline giữ cả tin nay đã hết hạn (để làm sạch lại staging)', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'vnejob-crawl-'));
+    const config = loadConfig({ DATA_DIR: dir, CRAWL_MIN_DELAY_MS: '500', CRAWL_MAX_DELAY_MS: '500' });
+    const deps = { sleep: async () => undefined, log: () => undefined, fetch: fakeFetch([]) };
+    const first = await runCrawl(config, { limit: 3 }, { ...deps, today: '2026-12-07' });
+    const r = await runCrawl(config, { offline: true }, { ...deps, today: '2028-01-01' });
+    expect(r.counts).toMatchObject({ written: first.counts.written, skippedExpired: 0 });
+    const after = (await readFile(r.outFile, 'utf8')).trim().split('\n').map((l) => JSON.parse(l) as StagingRecord);
+    expect(after.every((x) => x.job.status === 'expired')).toBe(true);
+  });
+
   it('--offline không đi cùng --refresh / --today', async () => {
     dir = await mkdtemp(join(tmpdir(), 'vnejob-crawl-'));
     const config = loadConfig({ DATA_DIR: dir });

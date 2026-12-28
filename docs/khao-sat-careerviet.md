@@ -70,6 +70,12 @@ Lưu ý về JSON-LD JobPosting:
 
 Nhãn trong `.overview-label` chứa chữ của icon (`layers`, `calendar_today`, `event`) → phải bỏ `.material-icons` trước khi đọc nhãn.
 
+## Thay đổi của CareerViet, phát hiện ngày 28/12/2026
+
+- JSON-LD `jobLocation.address` đổi nghĩa: `addressRegion` nay là **tỉnh**, `addressLocality` là quận/huyện và bị bỏ khi tin không có địa chỉ cụ thể (trước đây ngược lại). Parser nhận cả hai kiểu (`ldAddress`).
+- `educationRequirements` không còn xuất hiện khi tin không yêu cầu bằng cấp (trước đây ghi `no requirements`).
+- `datePosted` / `validThrough` nay ghi rõ `+07:00`. Hàm đọc ngày đã tôn trọng múi giờ ghi trong chuỗi nên không cần sửa.
+
 ## Phát hiện chặn/captcha
 
 Chuỗi "captcha" có sẵn trong mọi trang (bảng dịch i18n) → **không** được dò bằng từ khóa đơn giản.

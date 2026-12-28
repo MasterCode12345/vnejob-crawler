@@ -38,8 +38,8 @@ describe('sanitizeJobHtml', () => {
   it('ẩn SĐT và email trong nội dung', () => {
     const stats = createRedactStats();
     const out = sanitizeJobHtml('<p>Liên hệ chị Lan 0909 123 456 hoặc hr.lan@abc.com.vn</p>', stats);
-    expect(out).toBe(`<p>Liên hệ chị Lan ${REDACTED} hoặc ${REDACTED}</p>`);
-    expect(stats).toEqual({ emails: 1, phones: 1 });
+    expect(out).toBe(`<p>Liên hệ chị ${REDACTED} ${REDACTED} hoặc ${REDACTED}</p>`);
+    expect(stats).toEqual({ emails: 1, phones: 1, names: 1 });
   });
 
   // Lỗi thật gặp ở tin 35C8A2F1: "024&nbsp;2220 0282" lọt qua vì htmlparser2 cắt chữ tại entity.
@@ -50,14 +50,14 @@ describe('sanitizeJobHtml', () => {
       stats,
     );
     expect(out).toBe(`<p><strong>Điện thoại liên hệ:</strong> ${REDACTED} - Máy lẻ 174</p><p>Mail: ${REDACTED}</p><p>ĐT: ${REDACTED}</p>`);
-    expect(stats).toEqual({ emails: 1, phones: 2 });
+    expect(stats).toEqual({ emails: 1, phones: 2, names: 0 });
   });
 
   it('ẩn SĐT bị cắt ngang bởi thẻ inline, chỉ bỏ định dạng của khối đó', () => {
     const stats = createRedactStats();
     const out = sanitizeJobHtml('<p>Hotline: <b>0912</b> 345 678</p><p><strong>Giữ</strong> định dạng</p>', stats);
     expect(out).toBe(`<p>Hotline: ${REDACTED}</p><p><strong>Giữ</strong> định dạng</p>`);
-    expect(stats).toEqual({ emails: 0, phones: 1 });
+    expect(stats).toEqual({ emails: 0, phones: 1, names: 0 });
   });
 
   it('đếm hotline 1800/1900 vào số SĐT đã ẩn', () => {
@@ -65,7 +65,7 @@ describe('sanitizeJobHtml', () => {
     expect(redactPii('Hotline 1800 67 77 58 hoặc 1900 6060, email hr@lpbank.com.vn', stats)).toBe(
       `Hotline ${REDACTED} hoặc ${REDACTED}, email ${REDACTED}`,
     );
-    expect(stats).toEqual({ emails: 1, phones: 2 });
+    expect(stats).toEqual({ emails: 1, phones: 2, names: 0 });
   });
 
   it('không đổi HTML không có PII và giữ &amp; &lt;', () => {

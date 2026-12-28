@@ -6,7 +6,7 @@ import type { StagingRecord } from '../careerviet/types.js';
 const str = z.string();
 const strN = z.string().nullable();
 const numN = z.number().finite().nullable();
-const pii = z.object({ phones: z.number().int().min(0), emails: z.number().int().min(0) });
+const pii = z.object({ phones: z.number().int().min(0), emails: z.number().int().min(0), names: z.number().int().min(0).default(0) });
 
 const CompanySchema = z.object({
   source: z.literal('careerviet'),

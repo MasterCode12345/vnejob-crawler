@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import sanitizeHtml from 'sanitize-html';
+import { endsWithContactLabel, startsWithRedacted } from './contact-name.js';
 import { createRedactStats, redactPii, type RedactStats } from './pii.js';
 
 /** Chỉ giữ thẻ cơ bản, bỏ toàn bộ thuộc tính. */
@@ -59,35 +60,45 @@ export function sanitizeJobHtml(html: string | null | undefined, stats?: RedactS
 
 const BLOCK_SPLIT_RE = /(<\/?(?:p|ul|ol|li)>|<br \/>)/;
 const INLINE_TAG_RE = /<\/?(?:strong|em|b|i)>/g;
-const hasPii = (text: string) => redactPii(text) !== text;
 
 /**
- * Ẩn SĐT/email trong HTML đã sanitize (chỉ còn thẻ cho phép, không thuộc tính).
+ * Ẩn SĐT/email/tên người liên hệ trong HTML đã sanitize (chỉ còn thẻ cho phép, không thuộc tính).
  * Xét từng khối (giữa các thẻ p/ul/ol/li/br):
  *  1. ẩn trong từng đoạn chữ giữa các thẻ (giữ nguyên định dạng);
- *  2. nếu vẫn còn SĐT/email bị cắt ngang bởi thẻ inline (vd "<b>0912</b> 345 678")
+ *  2. nếu vẫn còn thông tin bị cắt ngang bởi thẻ inline (vd "<b>0912</b> 345 678")
  *     thì bỏ thẻ inline của riêng khối đó rồi ẩn trên chữ thuần.
+ * Tên người có thể nằm riêng một khối ("<p>LIÊN HỆ:</p><p>Ms. Vân</p><p>0912...</p>") nên xét cả khối liền trước/sau.
  */
 export function redactSanitizedHtml(html: string, stats?: RedactStats): string {
-  return html
-    .split(BLOCK_SPLIT_RE)
+  const chunks = html.split(BLOCK_SPLIT_RE);
+  const plainOf = (c: string) => c.replace(INLINE_TAG_RE, '');
+  const neighbour = (i: number, step: 1 | -1): string => {
+    for (let k = i + step; k >= 0 && k < chunks.length; k += step) {
+      if (k % 2 === 0 && plainOf(chunks[k]!).trim()) return plainOf(chunks[k]!);
+    }
+    return '';
+  };
+  return chunks
     .map((chunk, i) => {
       if (i % 2 === 1 || !chunk) return chunk; // thẻ khối
-      const plain = chunk.replace(INLINE_TAG_RE, '');
+      const ctx = { contactBlock: endsWithContactLabel(neighbour(i, -1)) || startsWithRedacted(redactPii(neighbour(i, 1))) };
+      const hasPii = (text: string) => redactPii(text, undefined, ctx) !== text;
+      const plain = plainOf(chunk);
       if (!hasPii(plain)) return chunk;
       const local = createRedactStats();
       const bySegment = chunk
         .split(/(<[^>]+>)/)
-        .map((seg, j) => (j % 2 === 1 ? seg : redactPii(seg, local)))
+        .map((seg, j) => (j % 2 === 1 ? seg : redactPii(seg, local, ctx)))
         .join('');
-      if (!hasPii(bySegment.replace(INLINE_TAG_RE, ''))) {
+      if (!hasPii(plainOf(bySegment))) {
         if (stats) {
           stats.phones += local.phones;
           stats.emails += local.emails;
+          stats.names += local.names;
         }
         return bySegment;
       }
-      return redactPii(plain, stats);
+      return redactPii(plain, stats, ctx);
     })
     .join('');
 }

@@ -2,10 +2,10 @@
   "name": "vnejob-crawler",
   "version": "0.1.0",
   "private": true,
-  "description": "Demo crawler tin tuyển dụng CareerViet -> staging PostgreSQL cho VnEJob",
+  "description": "Demo crawler tin tuyển dụng CareerViet -> staging PostgreSQL -> file import cho VNeJOB (Cloudflare D1)",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "crawl": "tsx src/cli.ts crawl",
@@ -15,11 +15,14 @@
     "load": "tsx src/cli.ts load",
     "export": "tsx src/cli.ts export",
     "preview": "tsx src/cli.ts preview",
+    "export:vnejob": "tsx src/cli.ts export:vnejob",
+    "verify:vnejob": "tsx src/cli.ts verify:vnejob",
     "daily": "tsx src/cli.ts crawl --today --with-companies && tsx src/cli.ts load && tsx src/cli.ts export && tsx src/cli.ts preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "cheerio": "^1.2.0",
     "dotenv": "^18.0.10",
     "fast-xml-parser": "^5.12.1",
@@ -30,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/sanitize-html": "^2.16.2",

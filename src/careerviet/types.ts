@@ -136,6 +136,8 @@ export interface StagingLocation {
 export interface PiiCount {
   phones: number;
   emails: number;
+  /** Tên người liên hệ. */
+  names: number;
 }
 
 export interface StagingCompany {

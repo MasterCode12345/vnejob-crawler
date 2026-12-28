@@ -105,6 +105,7 @@ export function parseSalaryText(text: string | null | undefined): SalaryResult {
 
 /**
  * Kết hợp JSON-LD baseSalary (ưu tiên khi có đủ min+max theo tháng) với chuỗi hiển thị.
+ * Chuỗi chỉ có một cận ("Trên 15 Triệu", "Lên đến 20 Triệu") thì theo chuỗi: JSON-LD ghi min = max cho các tin này.
  */
 export function normalizeSalary(text: string | null, ld: RawLdSalary | null): SalaryResult {
   const fromText = parseSalaryText(text);
@@ -115,6 +116,9 @@ export function normalizeSalary(text: string | null, ld: RawLdSalary | null): Sa
     const ldMin = ld.minValue != null && ld.minValue > 0 ? ld.minValue : null;
     const ldMax = ld.maxValue != null && ld.maxValue > 0 ? ld.maxValue : null;
     const ldCurrency = ld.currency ? ld.currency.toUpperCase() : null;
+    if (textHasAmount && (fromText.min == null || fromText.max == null)) {
+      return { ...fromText, currency: fromText.currency ?? ldCurrency };
+    }
     if (unit === 'MONTH' && ldMin != null && ldMax != null) {
       return { min: Math.min(ldMin, ldMax), max: Math.max(ldMin, ldMax), currency: ldCurrency ?? fromText.currency, negotiable: false };
     }

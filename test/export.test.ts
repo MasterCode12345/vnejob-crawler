@@ -119,7 +119,7 @@ describe('preview', () => {
     const companies = new Map<string, DbCompany>();
     for (const r of recs) {
       if (r.company && !companies.has(r.company.source_company_id)) {
-        companies.set(r.company.source_company_id, { ...r.company, id: companies.size + 1, job_count: 0, active_job_count: 0 });
+        companies.set(r.company.source_company_id, { ...r.company, id: companies.size + 1, job_count: 0, created_at: '2026-12-07T03:00:00.000Z', active_job_count: 0 });
       }
     }
     const jobs: DbJob[] = recs.map((r, i) => ({
@@ -152,7 +152,7 @@ describe('preview', () => {
     const html = renderPreviewHtml(buildPreviewModel(ds, 1, new Date('2026-12-07T05:00:00Z')));
     expect(html).toContain('Dữ liệu demo lấy từ CareerViet ngày 07/12/2026, chưa đưa lên VnEJob.');
     expect(html).toContain('Số tin nhiều nhất của một công ty');
-    expect(html).toContain('Số lần ẩn SĐT/email');
+    expect(html).toContain('Số lần ẩn thông tin liên hệ');
     expect(html).toContain('Số công ty');
     expect(html).toContain('Tin gốc');
     // Chỉ có đúng 2 thẻ </script> (khối JSON và khối mã), tiêu đề độc hại không đóng được thẻ.

@@ -1,0 +1,52 @@
+{
+  "_note": "Quy đổi giá trị CareerViet -> VNeJOB (docs/mapping-vnejob.md mục 4). Giá trị không có ở đây được giữ nguyên văn và liệt kê trong match-report.md. Sửa file này khi VNeJOB xác nhận danh mục, không cần sửa code.",
+  "anonymousCompanyNames": ["Bảo mật", "Công ty bảo mật", "Confidential"],
+  "placeholderLogoPattern": "/logo-default\\.",
+  "salaryType": { "range": "range", "negotiable": "negotiable" },
+  "level": {
+    "Nhân viên": "Nhân viên",
+    "Quản lý": "Quản lý",
+    "Trưởng nhóm / Giám sát": "Trưởng nhóm / Giám sát",
+    "Sinh viên/ Thực tập sinh": "Thực tập sinh",
+    "Giám đốc": "Giám đốc",
+    "Mới tốt nghiệp": "Mới tốt nghiệp"
+  },
+  "employmentType": {
+    "Nhân viên chính thức": "Toàn thời gian",
+    "Thực tập": "Thực tập",
+    "Bán thời gian": "Bán thời gian",
+    "Thời vụ/ Nghề tự do": "Thời vụ"
+  },
+  "employmentTypeJsonLd": {
+    "FULL_TIME": "Toàn thời gian",
+    "PART_TIME": "Bán thời gian",
+    "INTERN": "Thực tập",
+    "CONTRACTOR": "Thời vụ"
+  },
+  "workplaceType": "Tại văn phòng",
+  "noExperience": ["Không yêu cầu kinh nghiệm", "Chưa có kinh nghiệm"],
+  "noExperienceValue": "Không yêu cầu",
+  "education": {
+    "Đại học": "Đại học",
+    "Cao đẳng": "Cao đẳng",
+    "Trung cấp": "Trung cấp",
+    "Trung học": "Trung học",
+    "Khác": "Chứng chỉ"
+  },
+  "educationJsonLd": {
+    "no requirements": "Không yêu cầu",
+    "bachelor degree": "Đại học",
+    "high school": "Trung học",
+    "professional certificate": "Chứng chỉ"
+  },
+  "educationNotStated": "Không yêu cầu",
+  "companyType": {
+    "Cổ phần": "Công ty Cổ phần",
+    "Trách nhiệm hữu hạn": "Công ty TNHH",
+    "100% vốn nước ngoài": "100% vốn nước ngoài",
+    "Cá nhân": "Cá nhân",
+    "Nhà nước": "Nhà nước",
+    "Công ty đa quốc gia": "Công ty đa quốc gia",
+    "Liên doanh": "Liên doanh"
+  }
+}

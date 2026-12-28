@@ -77,6 +77,20 @@ describe('normalizeSalary (kết hợp JSON-LD)', () => {
     expect(r).toEqual({ min: 10e6, max: null, currency: 'VND', negotiable: false });
   });
 
+  // Lỗi thật: CareerViet ghi minValue = maxValue = 15 triệu trong JSON-LD cho tin "Trên 15 Triệu VND".
+  it.each<[string, number, { min: number | null; max: number | null }]>([
+    ['Trên 15 Triệu VND', 15e6, { min: 15e6, max: null }],
+    ['Lên đến 20 Triệu VND', 20e6, { min: null, max: 20e6 }],
+  ])('%s: chỉ một cận dù JSON-LD ghi min = max', (text, v, expected) => {
+    const r = normalizeSalary(text, { currency: 'VND', minValue: v, maxValue: v, valueText: null, unitText: 'MONTH' });
+    expect(r).toEqual({ ...expected, currency: 'VND', negotiable: false });
+  });
+
+  it('khoảng có hai đầu bằng nhau thì giữ cả hai', () => {
+    const r = normalizeSalary('1.050 - 1.050 USD', { currency: 'USD', minValue: 1050, maxValue: 1050, valueText: null, unitText: 'MONTH' });
+    expect(r).toEqual({ min: 1050, max: 1050, currency: 'USD', negotiable: false });
+  });
+
   it('không có chuỗi hiển thị -> lấy từ JSON-LD', () => {
     const r = normalizeSalary(null, { currency: 'USD', minValue: 1000, maxValue: null, valueText: null, unitText: 'MONTH' });
     expect(r).toEqual({ min: 1000, max: null, currency: 'USD', negotiable: false });

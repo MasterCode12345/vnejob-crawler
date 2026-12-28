@@ -129,7 +129,7 @@ describe('mẫu trang riêng của nhà tuyển dụng lớn (không viết pars
       ctx,
     );
     expect(job.description_html).toBe('<p>Liên hệ: [đã ẩn] – [đã ẩn] – Hotline [đã ẩn]</p>');
-    expect(job.extra['pii_redacted']).toEqual({ emails: 1, phones: 2 });
+    expect(job.extra['pii_redacted']).toEqual({ emails: 1, phones: 2, names: 0 });
   });
 
   it('có mục Mô tả trên trang thì KHÔNG dùng JSON-LD', () => {

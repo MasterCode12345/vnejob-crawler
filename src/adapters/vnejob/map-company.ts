@@ -1,7 +1,7 @@
 import type { StagingCompany } from '../../careerviet/types.js';
 import { htmlToText } from '../../normalize/html.js';
 import { foldKey } from '../../normalize/text.js';
-import { COMPANY_ID_PREFIX, COMPANY_SOURCE, VALUE_MAPS, type VnejobConfig } from './config.js';
+import { COMPANY_ID_PREFIX, COMPANY_SOURCE, VALUE_MAPS, type VnejobConfig } from './constants.js';
 import { provinceFromAddress } from './provinces.js';
 import type { AddNote, ImportedCompanyRow } from './types.js';
 

@@ -1,14 +1,8 @@
 import { z } from 'zod';
-import maps from './value-maps.json' with { type: 'json' };
+import type { VnejobConfig } from './constants.js';
 
-/** Giá trị cố định dùng làm khóa nguồn; hoàn tác (rollback) dựa vào các giá trị này. */
-export const JOB_SOURCE = 'CareerViet';
-export const COMPANY_SOURCE = 'careerviet';
-export const JOB_ID_PREFIX = 'careerviet-job-';
-export const COMPANY_ID_PREFIX = 'careerviet-company-';
-
-export type ValueMaps = typeof maps;
-export const VALUE_MAPS: ValueMaps = maps;
+// Hằng số nằm ở file riêng để module Tool Crawl (src/core) không kéo theo zod và process.env.
+export * from './constants.js';
 
 const EnvSchema = z
   .object({
@@ -30,18 +24,6 @@ const EnvSchema = z
   .refine((e) => e.VNEJOB_EMPLOYER_ID_MODE !== 'fixed' || e.VNEJOB_EMPLOYER_ID !== '', {
     message: 'VNEJOB_EMPLOYER_ID_MODE=fixed cần đặt VNEJOB_EMPLOYER_ID',
   });
-
-export interface VnejobConfig {
-  logoMode: 'source_url' | 'empty';
-  timeUnit: 'ms' | 's';
-  salaryUnit: 'dong' | 'trieu';
-  employerIdMode: 'imported_company' | 'fixed';
-  fixedEmployerId: string;
-  jobStatus: string;
-  companyStatus: string;
-  applicationMethod: string;
-  contentFormat: 'html' | 'text';
-}
 
 export function loadVnejobConfig(env: NodeJS.ProcessEnv = process.env): VnejobConfig {
   // Biến để trống trong .env ("X=") coi như không đặt.

@@ -2,6 +2,8 @@
 
 VNeJOB chạy trên **Cloudflare D1 (SQLite)**, không phải PostgreSQL. PostgreSQL chỉ là staging local của crawler.
 
+Phần ánh xạ (`map-*.ts`, `provinces.ts`, `value-maps.json`) cũng được module Tool Crawl dùng lại; sửa xong thì chạy `npm run build:toolcrawl`.
+
 Adapter **chỉ sinh file**. Nó không kết nối VNeJOB, Cloudflare hay D1 và không đọc token nào. Người có quyền trên VNeJOB tự nạp file, theo [hướng dẫn trong README chính](../../README.md#hướng-dẫn-cho-người-chạy-trên-vnejob).
 
 ```
@@ -15,6 +17,7 @@ Chỉ adapter biết schema của VNeJOB. Khi VNeJOB đổi schema thì chỉ s�
 | File | Việc làm |
 |---|---|
 | `vnejob/config.ts` | Đọc và kiểm tra biến `VNEJOB_*` |
+| `vnejob/constants.ts` | Hằng số và cấu hình mặc định, dùng chung với module Tool Crawl (`src/core/`) |
 | `vnejob/value-maps.json` | Bảng quy đổi giá trị CareerViet → VNeJOB, tên công ty bị coi là ẩn danh |
 | `vnejob/provinces.json` | 63 tỉnh cũ (mã CareerViet) → 34 tỉnh/thành theo Nghị quyết 202/2025/QH15 |
 | `vnejob/provinces.ts` | Tra tỉnh theo tên trước, mã sau; đọc tỉnh từ địa chỉ công ty |

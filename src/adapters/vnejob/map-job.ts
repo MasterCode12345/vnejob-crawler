@@ -1,5 +1,5 @@
 import type { StagingJob } from '../../careerviet/types.js';
-import { JOB_ID_PREFIX, JOB_SOURCE, VALUE_MAPS, type VnejobConfig } from './config.js';
+import { JOB_ID_PREFIX, JOB_SOURCE, VALUE_MAPS, type VnejobConfig } from './constants.js';
 import { content, lookup, toEpoch } from './map-company.js';
 import { resolveProvince } from './provinces.js';
 import type { AddNote, EmployerJobRow } from './types.js';

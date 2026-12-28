@@ -12,6 +12,10 @@ sitemap CareerViet ─► crawl (cache HTML) ─► parse ─► normalize ─�
                                               npm run export:vnejob    ◄──────┘──► data/vnejob-export/ (SQL cho D1, JSON, báo cáo ghép)
 ```
 
+## Module cho trang Tool Crawl
+
+`integrations/vnejob-worker/careerviet-crawler.mjs` là module chạy trong Cloudflare Workers: nhận tham số của trang Tool Crawl, lấy doanh nghiệp và tin đang tuyển, ghi thẳng D1. Không cần PostgreSQL hay các bước crawl/load/export bên dưới. Xem [hướng dẫn tích hợp](docs/tich-hop-tool-crawl.md).
+
 ## Hướng dẫn cho người chạy trên VNeJOB
 
 Crawler **không** kết nối VNeJOB hay Cloudflare và không cần token nào. Nó chỉ sinh ra file SQL; người có quyền trên VNeJOB tự nạp file đó.
@@ -111,7 +115,7 @@ Sửa trong `.env`, chạy lại `export:vnejob`, không cần sửa code. Câu 
 
 ## Nguyên tắc an toàn (đã cài sẵn trong code)
 
-- **Chỉ dùng database `vnejob_crawler_demo` trên máy local.** Chương trình từ chối kết nối nếu `DATABASE_URL` trỏ tới database khác hoặc tới máy khác, và không bao giờ kết nối VNeJOB, Cloudflare hay D1.
+- **Chỉ dùng database `vnejob_crawler_demo` trên máy local.** Chương trình từ chối kết nối nếu `DATABASE_URL` trỏ tới database khác hoặc tới máy khác, và không bao giờ kết nối VNeJOB, Cloudflare hay D1. Riêng module Tool Crawl ghi vào D1 do bên gọi truyền vào; trong repo này nó chỉ chạy với D1 giả lập.
 - **Tôn trọng robots.txt:**
   - Chỉ đọc sitemap và trang chi tiết tin (cùng trang công ty nếu bật `--with-companies`).
   - Mỗi URL, kể cả URL chuyển hướng, đều được kiểm tra bằng `robots-parser`.
@@ -172,6 +176,8 @@ Nếu mật khẩu chứa ký tự đặc biệt (`@ : / ? #`) thì phải mã h
 | `npm run preview` | Tạo `data/reports/preview.html`, một trang tĩnh duy nhất: thống kê, tỷ lệ thiếu từng trường, danh sách tin có tìm kiếm và lọc, xem chi tiết, link về tin gốc. |
 | `npm run export:vnejob [-- --out thư_mục --limit N]` | Sinh file nạp cho VNeJOB vào `data/vnejob-export/`. `--limit` lấy N tin rải đều để làm bản mẫu. |
 | `npm run verify:vnejob [-- --dir thư_mục]` | Nạp thử bản xuất vào SQLite tạm và kiểm tra việc ghép. Mã thoát 1 nếu có mục không đạt. |
+| `npm run build:toolcrawl` | Đóng gói `src/core` thành `integrations/vnejob-worker/careerviet-crawler.mjs`. Chạy lại sau khi sửa code mà module dùng; `npm test` báo lỗi nếu quên. |
+| `npm run demo:toolcrawl [-- trang số_trang số_doanh_nghiệp]` | Chạy thử module với CareerViet thật trên D1 và R2 giả lập. |
 | `npm run daily` | Chạy lần lượt crawl tin trong ngày → load → export → preview. |
 | `npm test` / `npm run typecheck` | Chạy test (vitest) và kiểm tra kiểu TypeScript. |
 
@@ -244,7 +250,10 @@ src/
   db/           kết nối (chỉ vnejob_crawler_demo), migrate, load (upsert), migrations/*.sql
   export/       đọc dataset, CSV, preview.html
   adapters/     vnejob/: ánh xạ staging -> bảng VNeJOB, sinh SQL, báo cáo ghép, kiểm tra trên SQLite
+  core/         module Tool Crawl (chạy được trên Node và Workers): chọn công ty, chống trùng, ghi D1, chạy theo lô
   cli.ts        các lệnh crawl / migrate / load / export / preview / export:vnejob / verify:vnejob
+integrations/   vnejob-worker/: bản đóng gói của module Tool Crawl và handler ví dụ
+scripts/        đóng gói và chạy thử module Tool Crawl
 test/           test và fixtures (trang CareerViet đã lưu)
 docs/           khảo sát CareerViet, schema và từ điển bảng VNeJOB, bảng ánh xạ
 samples/        bản xuất mẫu 20 tin cho VNeJOB

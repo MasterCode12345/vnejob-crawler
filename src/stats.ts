@@ -14,13 +14,13 @@ export interface MissingReport {
   company: FieldStat[];
   /** Công ty có nhiều tin nhất trong tập dữ liệu. */
   maxJobsPerCompany: { name: string; sourceCompanyId: string; count: number } | null;
-  /** Tổng số lần ẩn SĐT/email (tin + công ty, mỗi công ty chỉ tính 1 lần). */
+  /** Tổng số lần ẩn SĐT/email/tên người liên hệ (tin + công ty, mỗi công ty chỉ tính 1 lần). */
   redactions: PiiCount;
 }
 
 function readPii(extra: unknown): PiiCount {
   const p = (extra as { pii_redacted?: Partial<PiiCount> } | null)?.pii_redacted;
-  return { phones: Number(p?.phones ?? 0) || 0, emails: Number(p?.emails ?? 0) || 0 };
+  return { phones: Number(p?.phones ?? 0) || 0, emails: Number(p?.emails ?? 0) || 0, names: Number(p?.names ?? 0) || 0 };
 }
 
 type Getter<T> = (row: T) => unknown;
@@ -82,7 +82,7 @@ export class MissingStats {
   private readonly jobMissing = new Map<string, number>();
   private readonly companies = new Map<string, StagingCompany>();
   private readonly jobsPerCompany = new Map<string, number>();
-  private readonly jobPii: PiiCount = { phones: 0, emails: 0 };
+  private readonly jobPii: PiiCount = { phones: 0, emails: 0, names: 0 };
 
   add(rec: StagingRecord): void {
     this.jobs++;
@@ -92,6 +92,7 @@ export class MissingStats {
     const pii = readPii(rec.job.extra);
     this.jobPii.phones += pii.phones;
     this.jobPii.emails += pii.emails;
+    this.jobPii.names += pii.names;
     if (rec.company) {
       const id = rec.company.source_company_id;
       this.companies.set(id, rec.company);
@@ -111,6 +112,7 @@ export class MissingStats {
       const p = readPii(c.extra);
       redactions.phones += p.phones;
       redactions.emails += p.emails;
+      redactions.names += p.names;
     }
     return {
       jobs: this.jobs,

@@ -171,6 +171,22 @@ function splitLabeledItem($: CheerioAPI, li: Element): RawOtherInfoItem | null {
 // Trang chi tiết tin
 // ---------------------------------------------------------------------------
 
+const DISTRICT_RE = /^(quan|huyen|thanh pho|thi xa|tp|tx)\s/;
+
+/**
+ * CareerViet đổi nghĩa hai trường địa chỉ trong JSON-LD (giữa 07/12 và 28/12/2026):
+ *  - cũ:  addressLocality = tỉnh,       addressRegion = quận/huyện
+ *  - mới: addressLocality = quận/huyện (có thể thiếu), addressRegion = tỉnh
+ * Nhận cả hai, luôn trả locality = tỉnh, region = quận/huyện.
+ */
+export function ldAddress(locality: string | null, region: string | null, street: string | null, header: NamedCode[]): RawLdLocation {
+  const isHeader = (v: string) => header.some((h) => foldKey(h.name) === foldKey(v));
+  const isDistrict = (v: string) => DISTRICT_RE.test(foldKey(v));
+  const newFormat =
+    !!region && (!locality || (isHeader(region) && !isHeader(locality)) || (isDistrict(locality) && !isDistrict(region)));
+  return newFormat ? { locality: region, region: locality, street } : { locality, region, street };
+}
+
 export interface ParseContext {
   /** URL đã yêu cầu (từ sitemap). */
   url: string;
@@ -293,7 +309,7 @@ export function parseJobPage(html: string, ctx: ParseContext): CareerVietJob {
     .flat()
     .map((l) => obj(obj(l)?.['address']))
     .filter((a): a is Json => !!a)
-    .map((a) => ({ locality: str(a['addressLocality']), region: str(a['addressRegion']), street: str(a['streetAddress']) }));
+    .map((a) => ldAddress(str(a['addressLocality']), str(a['addressRegion']), str(a['streetAddress']), headerLocations));
 
   // --- Ngành -------------------------------------------------------------------
   const industries: NamedCode[] = [];

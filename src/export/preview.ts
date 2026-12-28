@@ -369,7 +369,7 @@ footer { margin-top: 40px; color: var(--ink-2); font-size: 12.5px; }
       <div class="card tile"><div class="label">Số tin</div><div class="value">${fmtInt(m.jobs)}</div></div>
       <div class="card tile"><div class="label">Số công ty</div><div class="value">${fmtInt(m.companies)}</div></div>
       <div class="card tile"><div class="label">Số tin nhiều nhất của một công ty</div><div class="value">${top ? fmtInt(top.count) : '—'}</div><div class="note">${top ? escapeHtml(top.name) : ''}</div></div>
-      <div class="card tile"><div class="label">Số lần ẩn SĐT/email</div><div class="value">${fmtInt(red.phones + red.emails)}</div><div class="note">${fmtInt(red.phones)} số điện thoại · ${fmtInt(red.emails)} email</div></div>
+      <div class="card tile"><div class="label">Số lần ẩn thông tin liên hệ</div><div class="value">${fmtInt(red.phones + red.emails + red.names)}</div><div class="note">${fmtInt(red.phones)} số điện thoại · ${fmtInt(red.emails)} email · ${fmtInt(red.names)} tên người</div></div>
     </div>
     <div class="charts" style="margin-top:12px">
       <div class="card"><h3 class="chart-title">Top ngành nghề</h3><p class="chart-sub">Số tin theo ngành (một tin có thể thuộc nhiều ngành)</p>${barChart(m.topIndustries, m.jobs, 'tin')}</div>

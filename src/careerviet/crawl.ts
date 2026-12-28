@@ -40,6 +40,7 @@ export interface CrawlOptions {
   /**
    * Không gọi mạng (kể cả robots.txt, sitemap): chuẩn hóa lại đúng các tin trong file NDJSON `offlineFrom`
    * (mặc định data/out/careerviet.ndjson) từ HTML đã cache. Tin/công ty không có trong cache -> ghi lỗi.
+   * Tin đã hết hạn vẫn được ghi ra (status = expired).
    */
   offline?: boolean;
   offlineFrom?: string;
@@ -356,7 +357,8 @@ export async function runCrawl(config: AppConfig, opts: CrawlOptions, deps: Craw
       const job = parseJobPage(html, { url: entry.url, finalUrl, crawledAt });
       const ctx = { sitemapLastmod: entry.lastmod, today };
       const probe = normalizeJob(job, ctx);
-      if (probe.job.status === 'expired') {
+      // Offline là chuẩn hóa lại dữ liệu cũ: giữ cả tin nay đã hết hạn, nếu không staging sẽ còn bản chưa làm sạch.
+      if (probe.job.status === 'expired' && !offline) {
         counts.skippedExpired++;
         log(`${progress()} bỏ qua: đã hết hạn nộp (${probe.job.deadline ?? 'không rõ'}) [${source}]`);
         return;

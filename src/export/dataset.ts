@@ -4,7 +4,7 @@ import type { StagingCompany, StagingJob } from '../careerviet/types.js';
 /** Đọc dữ liệu staging từ DB, đưa về đúng dạng StagingJob / StagingCompany như trong NDJSON. */
 
 export type DbJob = StagingJob & { id: number; company_id: number | null };
-export type DbCompany = StagingCompany & { id: number; job_count: number; active_job_count: number };
+export type DbCompany = StagingCompany & { id: number; job_count: number; active_job_count: number; created_at: string };
 
 export interface Dataset {
   jobs: DbJob[];
@@ -69,6 +69,7 @@ export async function fetchDataset(pool: pg.Pool, opts: { activeOnly?: boolean }
     id: r['id'] as number,
     job_count: r['job_count'] as number,
     active_job_count: r['active_job_count'] as number,
+    created_at: iso(r['created_at']) ?? '',
     source: 'careerviet',
     source_company_id: r['source_company_id'] as string,
     source_url: (r['source_url'] as string | null) ?? null,
@@ -82,7 +83,7 @@ export async function fetchDataset(pool: pg.Pool, opts: { activeOnly?: boolean }
     company_type: (r['company_type'] as string | null) ?? null,
     address: (r['address'] as string | null) ?? null,
     description_html: (r['description_html'] as string | null) ?? null,
-    extra: (r['extra'] as StagingCompany['extra']) ?? { pii_redacted: { phones: 0, emails: 0 } },
+    extra: (r['extra'] as StagingCompany['extra']) ?? { pii_redacted: { phones: 0, emails: 0, names: 0 } },
     content_hash: (r['content_hash'] as string | null) ?? '',
   }));
 

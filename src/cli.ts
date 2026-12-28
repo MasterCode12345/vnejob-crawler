@@ -13,6 +13,11 @@ import { loadNdjson, type LoadReport } from './db/load.js';
 import { fetchDataset } from './export/dataset.js';
 import { exportCsv } from './export/csv.js';
 import { buildPreviewModel, writePreview } from './export/preview.js';
+import { buildExport, SKIP_REASONS } from './adapters/vnejob/build.js';
+import { loadVnejobConfig } from './adapters/vnejob/config.js';
+import { skippedByReason } from './adapters/vnejob/report.js';
+import { verifyExport } from './adapters/vnejob/verify.js';
+import { writeExport } from './adapters/vnejob/write.js';
 
 const EXIT_BLOCKED = 2;
 
@@ -55,7 +60,7 @@ function printCrawlReport(r: CrawlReport): void {
   }
   console.log(`HTTP            : ${r.http.requests} request, ${r.http.retries} lần thử lại`);
   if (m.maxJobsPerCompany) console.log(`Nhiều tin nhất  : ${m.maxJobsPerCompany.count} tin — ${m.maxJobsPerCompany.name}`);
-  console.log(`Đã ẩn (PII)     : ${m.redactions.phones} SĐT, ${m.redactions.emails} email (thay bằng "[đã ẩn]")`);
+  console.log(`Đã ẩn (PII)     : ${m.redactions.phones} SĐT, ${m.redactions.emails} email, ${m.redactions.names} tên người liên hệ (thay bằng "[đã ẩn]")`);
   console.log(`\nTỶ LỆ THIẾU — TIN (${m.jobs} tin)`);
   console.log(formatMissingTable(m.job));
   console.log(`\nTỶ LỆ THIẾU — CÔNG TY (${m.companies} công ty)`);
@@ -194,9 +199,43 @@ async function cmdPreview(argv: string[]): Promise<number> {
   await writePreview(model, file);
   const top = model.missing.maxJobsPerCompany;
   console.log(`Đã tạo ${rel(file)}: ${model.jobs} tin còn hạn, ${model.companies} công ty` +
-    `${top ? `, nhiều nhất ${top.count} tin/công ty` : ''}, đã ẩn ${model.missing.redactions.phones + model.missing.redactions.emails} SĐT/email.`);
+    `${top ? `, nhiều nhất ${top.count} tin/công ty` : ''}, đã ẩn ${model.missing.redactions.phones + model.missing.redactions.emails} SĐT/email và ${model.missing.redactions.names} tên người liên hệ.`);
   console.log(`Mở bằng trình duyệt: open ${rel(file)}`);
   return 0;
+}
+
+const VNEJOB_SCHEMA = 'docs/vnejob-schema.sql';
+const vnejobDir = (config: AppConfig, dir: string | undefined) => (dir ? resolve(dir) : join(config.dataDir, 'vnejob-export'));
+
+/** Chỉ sinh file, không kết nối VNeJOB/Cloudflare. */
+async function cmdExportVnejob(argv: string[]): Promise<number> {
+  const { values } = parseArgs({ args: argv, options: { out: { type: 'string' }, limit: { type: 'string' } }, strict: true });
+  const config = loadConfig();
+  const cfg = loadVnejobConfig();
+  const limit = positiveInt('limit', values.limit);
+  const x = buildExport(await withDb(config, (pool) => fetchDataset(pool)), cfg, { now: new Date(), limit });
+  const files = await writeExport(x, cfg, vnejobDir(config, values.out));
+  console.log('\n================ XUẤT CHO VNeJOB ================');
+  console.log(`Staging         : ${x.stagingJobs} tin, ${x.stagingCompanies} công ty`);
+  console.log(`Xuất ra         : ${x.jobs.length} tin, ${x.companies.length} công ty${x.jobs.length < x.eligibleJobs ? ` (bản mẫu, đủ điều kiện ${x.eligibleJobs} tin)` : ''}`);
+  console.log(`Bỏ qua          : ${x.skipped.length} tin`);
+  for (const s of skippedByReason(x)) if (s.count) console.log(`  - ${String(s.count).padStart(4)}  ${SKIP_REASONS[s.reason]}`);
+  const unmapped = x.notes.filter((n) => n.kind === 'unmapped').length;
+  console.log(`Không quy đổi   : ${unmapped} giá trị${unmapped ? ' (xem match-report.md)' : ''}`);
+  for (const f of files) console.log(`  -> ${rel(f)}`);
+  return 0;
+}
+
+async function cmdVerifyVnejob(argv: string[]): Promise<number> {
+  const { values } = parseArgs({ args: argv, options: { dir: { type: 'string' }, schema: { type: 'string', default: VNEJOB_SCHEMA } }, strict: true });
+  const dir = vnejobDir(loadConfig(), values.dir);
+  if (!existsSync(dir)) throw new Error(`Không thấy thư mục ${rel(dir)} — hãy chạy "npm run export:vnejob" trước.`);
+  const r = await verifyExport(dir, resolve(values.schema));
+  console.log(`\nKiểm tra ${rel(dir)} trên SQLite tạm dựng từ ${values.schema}\n`);
+  for (const c of r.checks) console.log(`  ${c.ok ? '✓' : '✗'} ${c.name}${c.detail ? ` — ${c.detail}` : ''}`);
+  const failed = r.checks.filter((c) => !c.ok).length;
+  console.log(`\n${r.ok ? 'ĐẠT' : 'KHÔNG ĐẠT'}: ${r.checks.length - failed}/${r.checks.length} mục. ${r.counts.companies} công ty, ${r.counts.jobs} tin, ${r.counts.sources} link nguồn.`);
+  return r.ok ? 0 : 1;
 }
 
 const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
@@ -205,6 +244,8 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<number>> = {
   load: cmdLoad,
   export: cmdExport,
   preview: cmdPreview,
+  'export:vnejob': cmdExportVnejob,
+  'verify:vnejob': cmdVerifyVnejob,
 };
 
 async function main(): Promise<void> {

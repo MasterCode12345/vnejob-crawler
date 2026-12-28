@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
+import { ldAddress,
   extractCompanyId,
   extractJobId,
   looksLikeJobPage,
@@ -213,5 +213,30 @@ describe('parseCompanyPage', () => {
       type: '100% vốn nước ngoài',
     });
     expect(c.descriptionHtml).toContain('Nabati Indonesia');
+  });
+});
+
+describe('ldAddress: hai định dạng địa chỉ JSON-LD của CareerViet', () => {
+  const header = [{ name: 'Hồ Chí Minh', code: 'l8' }];
+  const hcm = { locality: 'Hồ Chí Minh', region: 'Quận 1', street: 'A' };
+
+  it('cũ (locality = tỉnh) và mới (region = tỉnh) cho cùng kết quả', () => {
+    expect(ldAddress('Hồ Chí Minh', 'Quận 1', 'A', header)).toEqual(hcm);
+    expect(ldAddress('Quận 1', 'Hồ Chí Minh', 'A', header)).toEqual(hcm);
+    // Mẫu trang riêng không có link tỉnh ở đầu trang.
+    expect(ldAddress('Hồ Chí Minh', 'Quận 1', 'A', [])).toEqual(hcm);
+    expect(ldAddress('Quận 1', 'Hồ Chí Minh', 'A', [])).toEqual(hcm);
+  });
+
+  it('mới, chỉ có tỉnh (tin 35C8EFBB)', () => {
+    expect(ldAddress(null, 'Đồng Nai', null, [])).toEqual({ locality: 'Đồng Nai', region: null, street: null });
+  });
+
+  it('huyện không có tiền tố vẫn nhận đúng nhờ link tỉnh', () => {
+    expect(ldAddress('Côn Đảo', 'Hồ Chí Minh', null, header)).toEqual({ locality: 'Hồ Chí Minh', region: 'Côn Đảo', street: null });
+  });
+
+  it('cả hai trường đều là tên tỉnh', () => {
+    expect(ldAddress('Hồ Chí Minh', 'Hồ Chí Minh', null, header)).toEqual({ locality: 'Hồ Chí Minh', region: 'Hồ Chí Minh', street: null });
   });
 });

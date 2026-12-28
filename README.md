@@ -1,19 +1,117 @@
 # vnejob-crawler (bản demo)
 
 Crawler thu thập tin tuyển dụng công khai từ **CareerViet**. Dữ liệu được chuẩn hóa rồi lưu vào database **staging riêng** `vnejob_crawler_demo` (PostgreSQL chạy local), sau đó xuất ra CSV và một trang HTML xem trước để duyệt.
-Bản này **chưa** đưa dữ liệu lên VnEJob. Cách thêm bước đó xem ở [`src/adapters/README.md`](src/adapters/README.md).
+Từ staging, lệnh `export:vnejob` sinh file SQL đúng khung bảng của VNeJOB (Cloudflare D1). Chương trình **không** tự nạp vào VNeJOB: xem [Hướng dẫn cho người chạy trên VNeJOB](#hướng-dẫn-cho-người-chạy-trên-vnejob).
 
 ```
 sitemap CareerViet ─► crawl (cache HTML) ─► parse ─► normalize ─► data/out/careerviet.ndjson
                                                                      │
                                                     npm run load ────┘──► PostgreSQL vnejob_crawler_demo
                                                                                │
-                                              npm run export / preview ◄──────┘──► data/exports/*.csv, data/reports/preview.html
+                                              npm run export / preview ◄──────┤──► data/exports/*.csv, data/reports/preview.html
+                                              npm run export:vnejob    ◄──────┘──► data/vnejob-export/ (SQL cho D1, JSON, báo cáo ghép)
 ```
+
+## Hướng dẫn cho người chạy trên VNeJOB
+
+Crawler **không** kết nối VNeJOB hay Cloudflare và không cần token nào. Nó chỉ sinh ra file SQL; người có quyền trên VNeJOB tự nạp file đó.
+
+### Xem thử, không cần crawl
+
+`samples/vnejob-export-sample/` có sẵn bản mẫu 20 tin. Chỉ cần Node.js ≥ 22, không cần Docker hay database:
+
+```bash
+npm install
+npm run verify:vnejob -- --dir samples/vnejob-export-sample
+```
+
+Lệnh này dựng một SQLite tạm từ `docs/vnejob-schema.sql`, nạp file mẫu vào rồi kiểm tra việc ghép công ty với tin. Nên đọc `match-report.md` trong thư mục mẫu trước.
+
+### Tạo bản xuất đầy đủ
+
+Làm mục [Cài đặt](#cài-đặt) trước, sau đó:
+
+```bash
+npm run crawl -- --since 2026-12-14 --sample random --seed 42 --limit 200 --max-per-company 5 --with-companies
+npm run load
+npm run export:vnejob      # -> data/vnejob-export/
+npm run verify:vnejob      # phải báo ĐẠT mới nạp
+```
+
+Đổi ngày sau `--since` thành khoảng hai tuần trước ngày chạy. Bản xuất chỉ gồm tin còn hạn nộp tính đến ngày chạy `export:vnejob`, nên hãy xuất ngay trước khi nạp.
+
+| File | Nội dung |
+|---|---|
+| `vnejob-import.sql` | Câu lệnh nạp vào D1: công ty, rồi tin, rồi link nguồn |
+| `companies.json`, `jobs.json` | Cùng dữ liệu, dạng JSON |
+| `match-report.md` | Số tin mỗi công ty, tin bỏ qua và lý do, giả định đang dùng |
+
+### Nạp vào D1 thử nghiệm
+
+Thay `TEN_DB_THU` bằng tên database **thử nghiệm**. Phải có `--remote`: thiếu cờ này, wrangler chỉ ghi vào bản local trên máy ([tài liệu Cloudflare](https://developers.cloudflare.com/d1/best-practices/import-export-data/)).
+
+1. Kiểm tra trước khi nạp. Cả ba số phải bằng 0. Nếu khác 0 ở lần nạp đầu, VNeJOB đã có dữ liệu CareerViet: dừng lại và so sánh mẫu id trước.
+
+   ```bash
+   npx wrangler d1 execute TEN_DB_THU --remote --command "SELECT (SELECT count(*) FROM employer_jobs WHERE id LIKE 'careerviet-job-%' OR source='CareerViet') AS tin, (SELECT count(*) FROM imported_companies WHERE id LIKE 'careerviet-company-%' OR source='careerviet') AS cong_ty, (SELECT count(*) FROM imported_job_sources WHERE source_url LIKE '%careerviet.vn%') AS link_nguon"
+   ```
+
+2. Ghi lại bookmark hiện tại để có thể khôi phục cả database:
+
+   ```bash
+   npx wrangler d1 time-travel info TEN_DB_THU
+   ```
+
+3. Nạp dữ liệu:
+
+   ```bash
+   npx wrangler d1 execute TEN_DB_THU --remote --file=data/vnejob-export/vnejob-import.sql
+   ```
+
+4. Chạy lại câu lệnh ở bước 1 và so với số lượng trong `match-report.md`. Sau đó mở trang tin và trang công ty trên bản thử nghiệm để xem hiển thị.
+
+Nạp lại nhiều lần không tạo dòng trùng. Khi nạp lại, chỉ nội dung lấy từ CareerViet được cập nhật; trạng thái, mã số thuế, lượt xem, `employer_id` và các cột id danh mục đã sửa trên VNeJOB được giữ nguyên. Vì vậy, đổi `VNEJOB_JOB_STATUS` hoặc `VNEJOB_EMPLOYER_ID_MODE` chỉ có tác dụng với tin mới; muốn áp dụng cho tin đã nạp thì hoàn tác rồi nạp lại.
+
+Tin đã nạp mà sau đó hết hạn hoặc bị gỡ trên CareerViet thì **không** tự ẩn trên VNeJOB.
+
+### Hoàn tác
+
+Chạy ba câu lệnh theo thứ tự (qua `npx wrangler d1 execute TEN_DB_THU --remote --command "…"`):
+
+```sql
+DELETE FROM imported_job_sources WHERE job_id LIKE 'careerviet-job-%';
+DELETE FROM employer_jobs WHERE source='CareerViet' AND id LIKE 'careerviet-job-%';
+DELETE FROM imported_companies WHERE source='careerviet' AND id LIKE 'careerviet-company-%';
+```
+
+Nếu ứng viên đã nộp hồ sơ hoặc lưu tin, các dòng đó trong `job_applications`, `saved_jobs` vẫn còn và trỏ tới tin đã xóa.
+
+Cách khác là đưa cả database về bookmark ở bước 2. Cách này **xóa mọi thay đổi khác** xảy ra sau thời điểm đó:
+
+```bash
+npx wrangler d1 time-travel restore TEN_DB_THU --bookmark=BOOKMARK_O_BUOC_2
+```
+
+### Giả định cần xác nhận
+
+Sửa trong `.env`, chạy lại `export:vnejob`, không cần sửa code. Câu hỏi đầy đủ và các câu SQL chỉ đọc giúp trả lời nằm ở [docs/mapping-vnejob.md, mục 7](docs/mapping-vnejob.md#7-cần-sếp-xác-nhận).
+
+| Giả định | Đang dùng | Sửa ở |
+|---|---|---|
+| **`employer_id` của tin** | `imported_companies.id`. Ứng dụng lại nối cột này với `employer_profiles.user_id`, nên cần kiểm tra tên công ty có hiện trên trang tin không | `VNEJOB_EMPLOYER_ID_MODE=fixed` và `VNEJOB_EMPLOYER_ID` |
+| Đơn vị thời gian | mili giây | `VNEJOB_TIME_UNIT` (`ms`, `s`) |
+| Đơn vị lương VND | đồng/tháng | `VNEJOB_SALARY_UNIT` (`dong`, `trieu`) |
+| Trạng thái tin, công ty khi nạp | `published`, `active` (hiện ngay) | `VNEJOB_JOB_STATUS`, `VNEJOB_COMPANY_STATUS` |
+| Cách ứng tuyển | `VNeJOB`. Tin không có email liên hệ, nên cần quyết định hồ sơ gửi tới ai | `VNEJOB_APPLICATION_METHOD` |
+| Nội dung tin | HTML đã làm sạch | `VNEJOB_CONTENT_FORMAT` (`html`, `text`) |
+| Logo công ty | link ảnh của CareerViet | `VNEJOB_LOGO_MODE` (`source_url`, `empty`) |
+| Cấp bậc, hình thức, học vấn, loại hình công ty, loại lương | bảng quy đổi đề xuất | `src/adapters/vnejob/value-maps.json` |
+| Tên tỉnh/thành | 34 tỉnh/thành, tên ngắn | `src/adapters/vnejob/provinces.json` |
+| Cột id danh mục, `seo_code` | `NULL` | cần dữ liệu danh mục của VNeJOB |
 
 ## Nguyên tắc an toàn (đã cài sẵn trong code)
 
-- **Chỉ dùng database `vnejob_crawler_demo` trên máy local.** Chương trình từ chối kết nối nếu `DATABASE_URL` trỏ tới database khác hoặc tới máy khác, và không bao giờ kết nối database của VnEJob.
+- **Chỉ dùng database `vnejob_crawler_demo` trên máy local.** Chương trình từ chối kết nối nếu `DATABASE_URL` trỏ tới database khác hoặc tới máy khác, và không bao giờ kết nối VNeJOB, Cloudflare hay D1.
 - **Tôn trọng robots.txt:**
   - Chỉ đọc sitemap và trang chi tiết tin (cùng trang công ty nếu bật `--with-companies`).
   - Mỗi URL, kể cả URL chuyển hướng, đều được kiểm tra bằng `robots-parser`.
@@ -26,13 +124,14 @@ sitemap CareerViet ─► crawl (cache HTML) ─► parse ─► normalize ─�
 - **Không lưu dữ liệu cá nhân:**
   - Không lưu tên, SĐT, email người liên hệ.
   - SĐT/email xuất hiện trong bất kỳ trường văn bản nào đều bị thay bằng `[đã ẩn]` và được đếm trong báo cáo.
+  - Tên người đi kèm danh xưng (Mr, Ms, Anh, Chị…) cũng bị ẩn khi đứng cạnh SĐT/email hoặc sau chữ "Liên hệ". Tên không có danh xưng và không nằm cạnh nhãn liên hệ thì chương trình không nhận ra được.
 - `.env` và thư mục `data/` nằm trong `.gitignore`. Mật khẩu không bao giờ được in ra màn hình; thông báo lỗi chỉ hiện `***`.
 
 ## Cài đặt
 
 Yêu cầu:
 
-- Node.js ≥ 20 (đã thử với Node 22).
+- Node.js ≥ 22 (`better-sqlite3` dùng cho `verify:vnejob` yêu cầu bản này).
 - Docker Desktop (để chạy PostgreSQL 16). Có thể dùng PostgreSQL cài sẵn nếu tạo được database tên `vnejob_crawler_demo`.
 
 ```bash
@@ -57,6 +156,7 @@ npm run db:migrate          # tạo bảng companies, jobs
 | `CRAWL_TIMEOUT_MS` | `30000` | Thời gian chờ tối đa cho mỗi request. |
 | `CRAWL_BLOCK_THRESHOLD` | `5` | Số trang bị chặn liên tiếp thì dừng hẳn. |
 | `DATA_DIR` | `./data` | Thư mục chứa cache, kết quả, báo cáo. |
+| `VNEJOB_*` | | Cấu hình bản xuất cho VNeJOB, xem [Giả định cần xác nhận](#giả-định-cần-xác-nhận). |
 
 Nếu mật khẩu chứa ký tự đặc biệt (`@ : / ? #`) thì phải mã hóa URL trong `DATABASE_URL`. Dùng mật khẩu dạng hex sẽ tránh được việc này.
 
@@ -70,6 +170,8 @@ Nếu mật khẩu chứa ký tự đặc biệt (`@ : / ? #`) thì phải mã h
 | `npm run load [-- --file đường_dẫn.ndjson]` | Upsert NDJSON vào database. Mỗi tin một transaction, chỉ cập nhật khi nội dung đổi (`content_hash`). Tin lỗi ghi vào `data/reports/load-errors-*.ndjson` rồi chạy tiếp. Cuối cùng đánh dấu `expired` cho các tin đã quá hạn nộp. |
 | `npm run export` | Xuất `data/exports/jobs.csv` và `companies.csv` (UTF-8 có BOM, mở thẳng bằng Excel được). |
 | `npm run preview` | Tạo `data/reports/preview.html`, một trang tĩnh duy nhất: thống kê, tỷ lệ thiếu từng trường, danh sách tin có tìm kiếm và lọc, xem chi tiết, link về tin gốc. |
+| `npm run export:vnejob [-- --out thư_mục --limit N]` | Sinh file nạp cho VNeJOB vào `data/vnejob-export/`. `--limit` lấy N tin rải đều để làm bản mẫu. |
+| `npm run verify:vnejob [-- --dir thư_mục]` | Nạp thử bản xuất vào SQLite tạm và kiểm tra việc ghép. Mã thoát 1 nếu có mục không đạt. |
 | `npm run daily` | Chạy lần lượt crawl tin trong ngày → load → export → preview. |
 | `npm test` / `npm run typecheck` | Chạy test (vitest) và kiểm tra kiểu TypeScript. |
 
@@ -86,7 +188,7 @@ Nếu mật khẩu chứa ký tự đặc biệt (`@ : / ? #`) thì phải mã h
 | `--max-requests N` | Giới hạn tổng số request mỗi lần chạy (mặc định 500), gồm cả sitemap và trang công ty. |
 | `--with-companies` | Tải thêm trang công ty để có địa chỉ, loại hình, giới thiệu đầy đủ. Mỗi công ty chỉ tải một lần và được cache. |
 | `--refresh` | Bỏ qua cache HTML, tải lại toàn bộ. |
-| `--offline [--from file.ndjson]` | **Không gửi request nào**, kể cả robots/sitemap. Chuẩn hóa lại đúng các tin trong file NDJSON (mặc định `data/out/careerviet.ndjson`) từ HTML đã cache. Dùng sau khi sửa parser hoặc bộ lọc. Truyền lại các cờ cũ (`--with-companies`…) để ra cùng kết quả. |
+| `--offline [--from file.ndjson]` | **Không gửi request nào**, kể cả robots/sitemap. Chuẩn hóa lại đúng các tin trong file NDJSON (mặc định `data/out/careerviet.ndjson`) từ HTML đã cache. Tin nay đã hết hạn vẫn được ghi lại. Dùng sau khi sửa parser hoặc bộ lọc. Truyền lại các cờ cũ (`--with-companies`…) để ra cùng kết quả. |
 
 Lệnh demo đã chạy:
 
@@ -138,14 +240,15 @@ Lưu ý:
 ```
 src/
   careerviet/   sitemap, fetcher (robots, giới hạn tốc độ, retry, phát hiện bị chặn), cache, parser, crawl
-  normalize/    lương, kinh nghiệm, ngày giờ VN, địa điểm, làm sạch HTML, ẩn SĐT/email, hash
+  normalize/    lương, kinh nghiệm, ngày giờ VN, địa điểm, làm sạch HTML, ẩn SĐT/email/tên người liên hệ, hash
   db/           kết nối (chỉ vnejob_crawler_demo), migrate, load (upsert), migrations/*.sql
   export/       đọc dataset, CSV, preview.html
-  adapters/     README cho bước tích hợp VnEJob (chưa có code)
-  cli.ts        các lệnh crawl / migrate / load / export / preview
+  adapters/     vnejob/: ánh xạ staging -> bảng VNeJOB, sinh SQL, báo cáo ghép, kiểm tra trên SQLite
+  cli.ts        các lệnh crawl / migrate / load / export / preview / export:vnejob / verify:vnejob
 test/           test và fixtures (trang CareerViet đã lưu)
-docs/           khảo sát CareerViet (selector, quyết định đã chốt)
-data/           (gitignore) raw/ cache HTML, out/ NDJSON, exports/ CSV, reports/ báo cáo + preview.html
+docs/           khảo sát CareerViet, schema và từ điển bảng VNeJOB, bảng ánh xạ
+samples/        bản xuất mẫu 20 tin cho VNeJOB
+data/           (gitignore) raw/ cache HTML, out/ NDJSON, exports/ CSV, vnejob-export/ file cho VNeJOB, reports/ báo cáo + preview.html
 ```
 
 ## Xử lý sự cố

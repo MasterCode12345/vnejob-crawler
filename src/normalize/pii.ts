@@ -1,13 +1,15 @@
+import { REDACTED, redactContactNames, type NameContext } from './contact-name.js';
 import { foldKey } from './text.js';
 
 /**
  * Lọc thông tin cá nhân: KHÔNG lưu tên người liên hệ, số điện thoại, email.
  * - Mục có nhãn liên hệ (Người liên hệ, Điện thoại, Email, Zalo...) bị bỏ hẳn.
  * - Số điện thoại / email nằm trong văn bản được thay bằng REDACTED.
- * Lưu ý: không thể nhận diện chắc chắn tên người viết tự do trong mô tả.
+ * - Tên người liên hệ viết tự do được ẩn theo ngữ cảnh (danh xưng cạnh SĐT/email đã ẩn hoặc sau "Liên hệ"), xem contact-name.ts.
+ * Lưu ý: tên người không kèm danh xưng và không nằm cạnh nhãn liên hệ thì không nhận diện được.
  */
 
-export const REDACTED = '[đã ẩn]';
+export { REDACTED };
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 // SĐT Việt Nam: 0xxxxxxxxx (10 số), 02xxxxxxxxx (11 số), +84 / (+84) / 84 kèm dấu cách, chấm, gạch.
@@ -36,15 +38,17 @@ export function isContactLabel(label: string | null | undefined): boolean {
 export interface RedactStats {
   emails: number;
   phones: number;
+  /** Tên người liên hệ. */
+  names: number;
 }
 
 export function createRedactStats(): RedactStats {
-  return { emails: 0, phones: 0 };
+  return { emails: 0, phones: 0, names: 0 };
 }
 
-/** Thay email và SĐT trong chuỗi bằng REDACTED. */
-export function redactPii(text: string, stats?: RedactStats): string {
-  return text
+/** Thay email, SĐT và tên người liên hệ trong chuỗi bằng REDACTED. */
+export function redactPii(text: string, stats?: RedactStats, ctx?: NameContext): string {
+  const noNumbers = text
     .replace(EMAIL_RE, () => {
       if (stats) stats.emails++;
       return REDACTED;
@@ -63,6 +67,7 @@ export function redactPii(text: string, stats?: RedactStats): string {
       if (stats) stats.phones++;
       return `${label}${REDACTED}`;
     });
+  return redactContactNames(noNumbers, () => stats && stats.names++, ctx);
 }
 
 export function redactNullable(text: string | null, stats?: RedactStats): string | null {

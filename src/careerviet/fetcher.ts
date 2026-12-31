@@ -33,7 +33,16 @@ export class RateGate {
     private readonly sleep: Sleep = realSleep,
     private readonly now: () => number = Date.now,
     private readonly random: () => number = Math.random,
-  ) {}
+    /** Thời điểm sớm nhất được gửi request đầu tiên (để nối tiếp một lô trước đó). */
+    startAt = 0,
+  ) {
+    this.nextAt = startAt;
+  }
+
+  /** Thời điểm (epoch ms) sớm nhất được gửi request kế tiếp. */
+  get nextRequestAt(): number {
+    return this.nextAt;
+  }
 
   wait(): Promise<void> {
     const run = async () => {
@@ -86,11 +95,26 @@ export interface FetchResult {
   body: string;
 }
 
+export interface BinaryResult {
+  status: number;
+  contentType: string;
+  body: Uint8Array;
+}
+
+interface RawResponse<T> {
+  status: number;
+  body: T | null;
+  location: string | null;
+  contentType: string;
+}
+
 export interface FetcherDeps {
   fetch?: typeof fetch;
   sleep?: Sleep;
   log?: (msg: string) => void;
   random?: () => number;
+  /** Dùng chung một RateGate cho nhiều fetcher (vd trang web và máy chủ ảnh). */
+  gate?: RateGate;
 }
 
 export interface FetcherStats {
@@ -105,6 +129,8 @@ export interface FetcherStats {
  */
 export class PoliteFetcher {
   private robots: ReturnType<typeof robotsParser> | null = null;
+  /** Nội dung robots.txt đã đọc (chuỗi rỗng khi máy chủ không có file này). */
+  robotsText: string | null = null;
   private readonly gate: RateGate;
   private readonly fetchImpl: typeof fetch;
   private readonly sleep: Sleep;
@@ -116,23 +142,31 @@ export class PoliteFetcher {
     private readonly cfg: CrawlConfig,
     deps: FetcherDeps = {},
   ) {
-    this.fetchImpl = deps.fetch ?? fetch;
+    // Bọc lại: Workers báo "Illegal invocation" nếu gọi fetch như một phương thức của đối tượng khác.
+    const f = deps.fetch ?? fetch;
+    this.fetchImpl = (input, init) => f(input, init);
     this.sleep = deps.sleep ?? realSleep;
     this.log = deps.log ?? (() => undefined);
     this.random = deps.random ?? Math.random;
-    this.gate = new RateGate(cfg.minDelayMs, cfg.maxDelayMs, this.sleep, Date.now, this.random);
+    this.gate = deps.gate ?? new RateGate(cfg.minDelayMs, cfg.maxDelayMs, this.sleep, Date.now, this.random);
   }
 
   /** Tải và đọc robots.txt. Phải gọi trước get(). */
   async init(robotsUrl: string = ROBOTS_URL): Promise<void> {
-    const res = await this.request(robotsUrl);
+    const res = await this.request(robotsUrl, (r) => r.text());
     if (res.status === 200) {
-      this.robots = robotsParser(robotsUrl, res.body);
+      this.useRobots(robotsUrl, res.body ?? '');
     } else if (res.status === 404 || res.status === 410) {
-      this.robots = robotsParser(robotsUrl, '');
+      this.useRobots(robotsUrl, '');
     } else {
       throw new Error(`Không đọc được robots.txt (HTTP ${res.status}). Dừng để an toàn.`);
     }
+  }
+
+  /** Dùng nội dung robots.txt đã đọc trước đó trong cùng lần chạy. */
+  useRobots(robotsUrl: string, text: string): void {
+    this.robotsText = text;
+    this.robots = robotsParser(robotsUrl, text);
   }
 
   isAllowed(url: string): boolean {
@@ -142,15 +176,29 @@ export class PoliteFetcher {
 
   /** GET có kiểm tra robots.txt, tự theo redirect (kiểm tra robots từng bước). */
   async get(url: string): Promise<FetchResult> {
+    const { res, finalUrl } = await this.follow(url, (r) => r.text());
+    return { status: res.status, url, finalUrl, body: res.body ?? '' };
+  }
+
+  /** Như get() nhưng trả dữ liệu nhị phân (logo). */
+  async getBytes(url: string): Promise<BinaryResult> {
+    const { res } = await this.follow(url, async (r) => new Uint8Array(await r.arrayBuffer()));
+    return { status: res.status, contentType: res.contentType, body: res.body ?? new Uint8Array() };
+  }
+
+  private async follow<T extends string | Uint8Array>(
+    url: string,
+    read: (res: Response) => Promise<T>,
+  ): Promise<{ res: RawResponse<T>; finalUrl: string }> {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (!this.isAllowed(current)) throw new RobotsDisallowedError(current);
-      const res = await this.request(current);
+      const res = await this.request(current, read);
       if ([301, 302, 303, 307, 308].includes(res.status) && res.location) {
         current = new URL(res.location, current).toString();
         continue;
       }
-      return { status: res.status, url, finalUrl: current, body: res.body };
+      return { res, finalUrl: current };
     }
     throw new Error(`Quá nhiều redirect: ${url}`);
   }
@@ -161,7 +209,7 @@ export class PoliteFetcher {
     return Math.min(5000 * 2 ** attempt + Math.round(this.random() * 1000), MAX_BACKOFF_MS);
   }
 
-  private async request(url: string): Promise<{ status: number; body: string; location: string | null }> {
+  private async request<T extends string | Uint8Array>(url: string, read: (res: Response) => Promise<T>): Promise<RawResponse<T>> {
     let lastError: unknown = null;
     for (let attempt = 0; attempt <= this.cfg.maxRetries; attempt++) {
       if (attempt > 0) this.stats.retries++;
@@ -198,10 +246,10 @@ export class PoliteFetcher {
       }
 
       const isRedirect = res.status >= 300 && res.status < 400;
-      const body = isRedirect ? '' : await res.text();
+      const body = isRedirect ? null : await read(res);
       if (isRedirect) await res.body?.cancel().catch(() => undefined);
-      this.stats.bytes += body.length;
-      return { status: res.status, body, location: res.headers.get('location') };
+      this.stats.bytes += body?.length ?? 0;
+      return { status: res.status, body, location: res.headers.get('location'), contentType: res.headers.get('content-type') ?? '' };
     }
     throw lastError instanceof Error ? lastError : new Error(`Yêu cầu thất bại: ${url}`);
   }

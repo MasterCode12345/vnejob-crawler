@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from './sha256.js';
 
 /** JSON.stringify với khóa object được sắp xếp (để hash ổn định). */
 export function stableStringify(value: unknown): string {
@@ -12,7 +12,7 @@ export function stableStringify(value: unknown): string {
 }
 
 export function sha256(text: string): string {
-  return createHash('sha256').update(text).digest('hex');
+  return sha256Hex(text);
 }
 
 /** Hash nội dung, bỏ qua các khóa thay đổi theo lần chạy (crawled_at...). */

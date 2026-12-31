@@ -11,3 +11,14 @@ export function trimHtmlForCache(html: string): string {
   $('[class*="ListSimilarJobs"], [class*="SimilarJob"]').remove();
   return $.html();
 }
+
+/**
+ * Bỏ script inline (trừ JSON-LD), style và svg bằng regex, KHÔNG dựng DOM. Dùng trước khi parse để giảm CPU
+ * trên Cloudflare Workers (khoảng 92% dung lượng trang là script). Parser cho kết quả như trên bản gốc (có test).
+ */
+export function stripInlineScripts(html: string): string {
+  return html
+    .replace(/<script\b(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg\s*>/gi, '');
+}

@@ -18,6 +18,8 @@
     "export:vnejob": "tsx src/cli.ts export:vnejob",
     "verify:vnejob": "tsx src/cli.ts verify:vnejob",
     "daily": "tsx src/cli.ts crawl --today --with-companies && tsx src/cli.ts load && tsx src/cli.ts export && tsx src/cli.ts preview",
+    "build:toolcrawl": "tsx scripts/build-toolcrawl.ts",
+    "demo:toolcrawl": "tsx scripts/demo-toolcrawl.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -37,6 +39,8 @@
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/sanitize-html": "^2.16.2",
+    "esbuild": "^0.28.2",
+    "miniflare": "^4.20260730.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

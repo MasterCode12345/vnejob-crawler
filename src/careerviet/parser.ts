@@ -427,6 +427,11 @@ export function parseJobPage(html: string, ctx: ParseContext): CareerVietJob {
 // Trang công ty (tùy chọn, --with-companies)
 // ---------------------------------------------------------------------------
 
+/** JSON-LD của trang công ty cắt mô tả ở khoảng 500 ký tự và thêm "..."; phần hiển thị trên trang thì đầy đủ. */
+function longerText(a: string | null, b: string | null): string | null {
+  return htmlToText(a).length >= htmlToText(b).length ? (a ?? b) : b;
+}
+
 export function parseCompanyPage(html: string, url: string): CareerVietCompanyPage {
   const $ = cheerio.load(html);
   const ld = readJsonLd($);
@@ -462,6 +467,6 @@ export function parseCompanyPage(html: string, url: string): CareerVietCompanyPa
     website: firstStr(org?.['sameAs']) ?? cleanText(labeled.get('website')),
     size: cleanText(labeled.get('quy mo cong ty')),
     type: cleanText(labeled.get('loai hinh hoat dong')),
-    descriptionHtml: str(org?.['description']) ?? cleanText($('.box-text .main-text').first().html()),
+    descriptionHtml: longerText(cleanText($('.box-text .main-text').first().html()), str(org?.['description'])),
   };
 }

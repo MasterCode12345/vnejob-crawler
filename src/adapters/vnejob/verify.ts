@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { htmlToText } from '../../normalize/html.js';
+import { isValidTaxCode } from './enrich.js';
 import { redactPii } from '../../normalize/pii.js';
 import { COMPANY_ID_PREFIX, COMPANY_SOURCE, JOB_ID_PREFIX, JOB_SOURCE } from './config.js';
 import { D1_MAX_STATEMENT_BYTES } from './sql.js';
@@ -131,12 +132,14 @@ export async function verifyExport(dir: string, schemaFile: string): Promise<Ver
 
     const contact = bad(
       `SELECT id FROM employer_jobs WHERE contact_name<>'' OR contact_email<>'' OR contact_phone<>'' OR application_email<>''
-       UNION ALL SELECT id FROM imported_companies WHERE email<>'' OR hotline<>'' OR tax_code<>''`,
+       UNION ALL SELECT id FROM imported_companies WHERE email<>'' OR hotline<>''`,
     );
     check('Các cột liên hệ đều trống', contact.length === 0, list(contact));
+    const badTax = companies.filter((c) => c.tax_code && !isValidTaxCode(c.tax_code)).map((c) => c.id);
+    check('Mã số thuế (nếu có) đúng định dạng và số kiểm tra', badTax.length === 0, list(badTax));
     const leaks = [...jobs, ...companies]
       .filter((r) =>
-        Object.entries(r).some(([k, v]) => typeof v === 'string' && !/_url$|^id$|_id$|^website$|slug$/.test(k) && redactPii(htmlToText(v)) !== htmlToText(v)),
+        Object.entries(r).some(([k, v]) => typeof v === 'string' && !/_url$|^id$|_id$|^website$|slug$|^tax_code$/.test(k) && redactPii(htmlToText(v)) !== htmlToText(v)),
       )
       .map((r) => r.id);
     check('Không còn SĐT, email, tên người liên hệ trong nội dung', leaks.length === 0, list(leaks));

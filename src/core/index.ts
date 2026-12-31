@@ -89,7 +89,7 @@ function parseCursor(cursor: string): RunState {
     // báo lỗi chung bên dưới
   }
   const ok =
-    s?.v === 1 && typeof s.runId === 'string' && s.finishedAt === null && Array.isArray(s.queue) && Array.isArray(s.later) &&
+    s?.v === 2 && typeof s.runId === 'string' && s.finishedAt === null && Array.isArray(s.queue) && Array.isArray(s.later) &&
     Array.isArray(s.streak) && Array.isArray(s.errors) && !!s.counts && !!s.robots && !!s.seen;
   if (!s || !ok) throw new CrawlParamError('cursor không hợp lệ hoặc lần chạy đã xong');
   return { ...s, params: resolveParams(s.params) };

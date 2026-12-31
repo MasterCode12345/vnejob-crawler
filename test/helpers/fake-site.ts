@@ -6,6 +6,7 @@ export interface FakeJob {
   deadline?: string;
   province?: string;
   description?: string;
+  industries?: string[];
   /** Tên hiển thị khi tin ẩn danh. */
   companyName?: string;
 }
@@ -17,6 +18,8 @@ export interface FakeCompany {
   size?: string;
   type?: string;
   logo?: string;
+  /** HTML phần giới thiệu. */
+  intro?: string;
   jobs: FakeJob[];
 }
 
@@ -42,14 +45,14 @@ const listPage = (items: string[]) => `<title>Việc làm</title><script>var jun
 
 const companyPage = (c: FakeCompany) => `<script type="application/ld+json">${JSON.stringify({
   '@type': 'Organization', name: c.name, url: `https://careerviet.vn${companyPath(c)}`, logo: c.logo ?? 'https://images.careerviet.vn/a.png',
-  description: '<p>Giới thiệu, gọi 0912 345 678</p>', ...(c.website && { sameAs: c.website }), address: { streetAddress: c.address ?? 'Số 1, Quận 7, Hồ Chí Minh' },
+  description: c.intro ?? '<p>Giới thiệu, gọi 0912 345 678</p>', ...(c.website && { sameAs: c.website }), address: { streetAddress: c.address ?? 'Số 1, Quận 7, Hồ Chí Minh' },
 })}</script><div class="info"><div class="content"><h1 class="name">${c.name}</h1><ul>
   ${c.size ? `<li>Quy mô công ty:${c.size}</li>` : ''}${c.type ? `<li>Loại hình hoạt động: ${c.type}</li>` : ''}</ul></div></div>
   <div class="list-job">${c.jobs.slice(0, 10).map((j) => `<div class="job-item"><h3 class="title"><a href="${jobPath(j)}">${j.title ?? 'Kế toán'}</a></h3><div class="location"><ul><li>${prov(j)}</li></ul></div><div class="time">28-12-2026</div></div>`).join('')}</div>`;
 
 const jobPage = (c: FakeCompany, j: FakeJob) => `<link rel="canonical" href="${jobUrl(j.id)}"><script type="application/ld+json">${JSON.stringify({
   '@type': 'JobPosting', title: j.title ?? 'Kế toán', hiringOrganization: { name: j.companyName ?? c.name, url: `https://careerviet.vn${companyPath(c)}` },
-  baseSalary: { currency: 'VND', value: { minValue: 15e6, maxValue: 20e6, unitText: 'MONTH' } }, employmentType: ['FULL_TIME'],
+  baseSalary: { currency: 'VND', value: { minValue: 15e6, maxValue: 20e6, unitText: 'MONTH' } }, employmentType: ['FULL_TIME'], ...(j.industries && { industry: j.industries.join(', ') }),
 }).replace(/</g, '\\u003c')}</script><script>window.junk = 1</script>
   <section class="apply-now-banner"><h1 class="title">x</h1><div class="meta-salary">Lương: 15 - 20 Triệu VND</div>
   <a class="meta-location-link" href="/viec-lam/x-l650-vi.html">${prov(j)}</a>

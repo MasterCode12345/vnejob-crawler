@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildExport, type VnejobExport } from '../../src/adapters/vnejob/build.js';
 import { loadVnejobConfig } from '../../src/adapters/vnejob/config.js';
 import { companySlug, mapCompany, mapCompanySize, shortName } from '../../src/adapters/vnejob/map-company.js';
+import { isValidTaxCode, taxCodeFromIntro, topIndustry } from '../../src/adapters/vnejob/enrich.js';
 import { deadlineIso, mapBenefits, mapExperience, mapJob, mapSalary } from '../../src/adapters/vnejob/map-job.js';
 import { PROVINCES, provinceFromAddress, resolveProvince } from '../../src/adapters/vnejob/provinces.js';
 import { renderReport } from '../../src/adapters/vnejob/report.js';
@@ -278,6 +279,57 @@ describe('cấu hình', () => {
   });
 });
 
+describe('bổ sung lĩnh vực và mã số thuế', () => {
+  it('lĩnh vực: ngành có trong nhiều tin nhất; hòa hoặc không có thì trống', () => {
+    expect(topIndustry([['Xây dựng', 'Kiến trúc'], ['Kế toán', 'Xây dựng']])).toBe('Xây dựng');
+    expect(topIndustry([['Xây dựng']])).toBe('Xây dựng');
+    expect(topIndustry([['Xây dựng', 'Kiến trúc']])).toBe('');
+    expect(topIndustry([['A', 'B'], ['A', 'B'], ['C']])).toBe('');
+    expect(topIndustry([['A', 'A'], ['B']])).toBe(''); // một tin chỉ tính một lần cho mỗi ngành
+    expect(topIndustry([[], ['']])).toBe('');
+    expect(topIndustry([])).toBe('');
+  });
+
+  it('số kiểm tra của mã số thuế', () => {
+    for (const c of ['0312381417', '3703312110', '0306371001', '0301706021-001']) expect(isValidTaxCode(c)).toBe(true);
+    for (const c of ['0312381418', '0909123456', '031238141', '03123814170', '0312381417-01', '']) expect(isValidTaxCode(c)).toBe(false);
+  });
+
+  const tax = (html: string, o: Partial<DbCompany> = {}) => taxCodeFromIntro(company({ name: 'Công ty TNHH Một', company_type: 'Trách nhiệm hữu hạn', description_html: html, ...o }));
+
+  it.each([
+    ['nhãn MST ở đoạn riêng', '<p>CÔNG TY TNHH MỘT</p><p><strong>MST:</strong> 0312381417</p>', '0312381417'],
+    ['trong câu', '<p>Công ty có mã số thuế 3703312110, thành lập 2024.</p>', '3703312110'],
+    ['mã số doanh nghiệp, chi nhánh', '<p>Mã số doanh nghiệp: 0301706021-001</p>', '0301706021-001'],
+    ['cùng một mã ghi hai lần', '<p>MST: 0312381417</p><p>Mã số thuế: 0312381417</p>', '0312381417'],
+  ])('lấy: %s', (_, html, code) => expect(tax(html)).toBe(code));
+
+  it.each([
+    ['hai mã khác nhau', '<p>MST: 0301706021</p><p>MST: 0301706021-001</p>'],
+    ['sai số kiểm tra', '<p>MST: 0312381418</p>'],
+    ['không có nhãn', '<p>0312381417</p>'],
+    ['nhãn giấy chứng nhận đăng ký', '<p>Số giấy chứng nhận đăng ký doanh nghiệp: 0304475742</p>'],
+    ['nhãn ngoài danh sách', '<p>Tax code: 0312381417</p>'],
+    ['mã của công ty mẹ', '<p>Công ty TNHH Một là thành viên của Công ty Cổ phần Hai, MST: 0312381417</p>'],
+    ['tên gần giống', '<p>Công ty TNHH Một Hai</p><p>Công ty TNHH Mộtt, MST: 0312381417</p>'],
+    ['không có giới thiệu', ''],
+  ])('để trống: %s', (_, html) => expect(tax(html)).toBe(''));
+
+  it('để trống với loại hình Cá nhân; tên có chữ "Tập đoàn" vẫn nhận ra là chính công ty', () => {
+    expect(tax('<p>MST: 0312381417</p>', { company_type: 'Cá nhân' })).toBe('');
+    expect(tax('<p>CTCP Tập đoàn Một, MST: 0312381417</p>', { name: 'Công ty Cổ phần Tập đoàn Một' })).toBe('0312381417');
+  });
+
+  it('buildExport: tính ngành trên cả tin hết hạn; MST lấy từ giới thiệu; năm thành lập trống', () => {
+    const x = build(
+      [job({ industries: ['Xây dựng', 'Kiến trúc'] }), job({ industries: ['Xây dựng'], deadline: '2026-12-01' })],
+      [company({ description_html: '<p>Thành lập năm 2009. MST: 0312381417</p>' })],
+    );
+    expect(x.companies).toHaveLength(1);
+    expect(x.companies[0]).toMatchObject({ industry: 'Xây dựng', tax_code: '0312381417', founded_year: '', email: '', hotline: '' });
+  });
+});
+
 describe('buildExport: bỏ qua tin', () => {
   const companies = [company(), company({ id: 2, source_company_id: '35AA5420', name: 'Bảo mật' }), company({ id: 3, source_company_id: '35A00003' })];
   const x = build(
@@ -337,7 +389,7 @@ describe('verifyExport trên SQLite dựng từ docs/vnejob-schema.sql', () => {
   const write = async (over: Partial<typeof cfg> = {}) => {
     dir = await mkdtemp(join(tmpdir(), 'vnejob-export-'));
     const c = { ...cfg, ...over };
-    await writeExport(build([job(), job(), job({ company_id: 2 })], [company(), company({ id: 2, source_company_id: '35A00002', name: 'B' })], c), c, dir);
+    await writeExport(build([job(), job(), job({ company_id: 2 })], [company({ description_html: '<p>MST: 0312381417</p>' }), company({ id: 2, source_company_id: '35A00002', name: 'B' })], c), c, dir);
   };
   const failed = async () => (await verifyExport(dir, SCHEMA)).checks.filter((c) => !c.ok).map((c) => c.name);
 

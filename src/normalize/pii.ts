@@ -32,7 +32,7 @@ const THOUSANDS_RE = /^\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/;
  * Nhãn mã số thuế, rồi chỉ có dấu câu / khoảng trắng / thẻ HTML, rồi đúng 10 số hoặc 10 số-3 số.
  * "MST cá nhân: ..." hay "MST: 0909 123 456" không khớp nên vẫn bị ẩn như SĐT.
  */
-const TAX_CODE_RE =
+export const TAX_CODE_RE =
   /((?<![\p{L}\p{N}])(?:mã số thuế|mã số doanh nghiệp|mã số dn|mst|tax code)(?:[\s:：.()\-–]|&nbsp;|<[^<>]*>){0,12})(\d{10}(?:-\d{3})?)(?!-?\d)/giu;
 /** Ký tự Unicode không bao giờ dùng trong văn bản (noncharacter): tạm thay chữ số của mã số thuế để các regex SĐT bỏ qua. */
 const SHIELD_BASE = 0xfdd0;

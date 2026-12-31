@@ -23,18 +23,18 @@ export async function insertJob(db: D1Like, job: EmployerJobRow, source: Importe
   await db.batch([insert(db, 'employer_jobs', job), insert(db, 'imported_job_sources', source)]);
 }
 
-export type FillableRow = Pick<ImportedCompanyRow, (typeof FILLABLE)[number] | 'province'>;
+export type FillableRow = Pick<ImportedCompanyRow, (typeof FILLABLE)[number] | 'province' | 'tax_code' | 'industry'>;
 
 /** Các cột đang trống của công ty đã có. */
 export async function blankColumns(db: D1Like, id: string): Promise<Array<keyof FillableRow>> {
-  const cols: Array<keyof FillableRow> = [...FILLABLE, 'province'];
+  const cols: Array<keyof FillableRow> = [...FILLABLE, 'province', 'tax_code', 'industry'];
   const row = await db.prepare(`SELECT ${cols.join(', ')} FROM imported_companies WHERE id=?`).bind(id).first();
   return row ? cols.filter((c) => !String(row[c] ?? '').trim()) : [];
 }
 
 /** Điền cột trống. Kiểm tra lại "đang trống" ngay trong câu UPDATE nên không bao giờ ghi đè. Trả các cột đã điền. */
-export async function fillBlanks(db: D1Like, id: string, blanks: Array<keyof FillableRow>, row: FillableRow): Promise<string[]> {
-  const cols = blanks.filter((c) => row[c].trim() !== '');
+export async function fillBlanks(db: D1Like, id: string, blanks: Array<keyof FillableRow>, row: Partial<FillableRow>): Promise<string[]> {
+  const cols = blanks.filter((c) => row[c]?.trim());
   if (cols.length === 0) return [];
   await db
     .prepare(`UPDATE imported_companies SET ${cols.map((c) => `${c}=CASE WHEN TRIM(${c})='' THEN ? ELSE ${c} END`).join(', ')} WHERE id=?`)

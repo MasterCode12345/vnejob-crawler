@@ -61,6 +61,8 @@ export interface MappingOptions {
 export interface CrawlOptions {
   /** Số tin mới nhất xét cho mỗi công ty. Mặc định 10. */
   maxJobsPerCompany?: number;
+  /** Điền lĩnh vực và mã số thuế của công ty từ dữ liệu CareerViet đã tải, không thêm request. Mặc định true. */
+  enrich?: boolean;
   /** true: module tự ghi crawler_runs. Mặc định false vì trang Tool Crawl đã tự ghi. */
   logRun?: boolean;
   /** Giá trị ghi vào crawler_runs (chỉ dùng khi logRun = true) và trả về trong kết quả. */
@@ -117,6 +119,9 @@ export interface CrawlResult {
   /** Tin đã có, hết hạn, ẩn danh hoặc không quy đổi được tỉnh. */
   jobsSkipped: number;
   jobsFailed: number;
+  /** Số công ty được điền lĩnh vực / mã số thuế (options.enrich). */
+  industryFilled: number;
+  taxCodeFilled: number;
   /** Số request đã gửi. */
   requests: number;
   /** null khi chạy xong bình thường. */

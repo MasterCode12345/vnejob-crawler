@@ -1,3 +1,5 @@
+import { companyNameKey } from '../adapters/vnejob/company-name.js';
+import { taxCodeFromIntro, topIndustry } from '../adapters/vnejob/enrich.js';
 import { deadlineIso, mapJob, primaryLocation } from '../adapters/vnejob/map-job.js';
 import { companySlug, isAnonymousCompany, mapCompany, toEpoch } from '../adapters/vnejob/map-company.js';
 import { resolveProvince } from '../adapters/vnejob/provinces.js';
@@ -10,7 +12,7 @@ import { isPastDeadline, vnDateOf } from '../normalize/date.js';
 import { normalizeJob } from '../normalize/job.js';
 import { blankColumns, extendDeadline, fillBlanks, insertCompany, insertJob, isUniqueError, knownJobs, type KnownJob } from './db.js';
 import { detectImage } from './logo.js';
-import { CompanyIndex } from './match.js';
+import { CompanyIndex, careerVietIdOf } from './match.js';
 import type { ResolvedOptions } from './options.js';
 import type { CrawlDeps, CrawlErrorItem, CrawlParams, CrawlResult } from './types.js';
 
@@ -43,7 +45,7 @@ interface QueuedCompany {
 
 /** Toàn bộ trạng thái của một lần chạy; tuần tự hóa được để làm cursor. */
 export interface RunState {
-  v: 1;
+  v: 2;
   runId: string;
   params: CrawlParams;
   createdAt: number;
@@ -61,17 +63,27 @@ export interface RunState {
   queue: QueuedCompany[];
   /** Công ty chỉ thiếu thông tin, không có tin mới: xử lý sau cùng để không chiếm lượt của công ty có tin mới. */
   later: QueuedCompany[];
-  current: { id: string; name: string; rowId: string; slug: string; jobs: JobRef[] } | null;
+  current: {
+    id: string;
+    name: string;
+    rowId: string;
+    slug: string;
+    jobs: JobRef[];
+    /** Ngành của từng tin đã tải; null khi không cần điền lĩnh vực. */
+    industries: string[][] | null;
+    /** Công ty đang được đếm là "trùng": điền được lĩnh vực thì chuyển sang "cập nhật". */
+    duplicate: boolean;
+  } | null;
   /** Lý do của các lỗi LIÊN TIẾP. */
   streak: Array<{ blocked: boolean; reason: string }>;
-  counts: Record<'inserted' | 'updated' | 'duplicates' | 'failed' | 'jobsInserted' | 'jobsUpdated' | 'jobsSkipped' | 'jobsFailed', number>;
+  counts: Record<'inserted' | 'updated' | 'duplicates' | 'failed' | 'jobsInserted' | 'jobsUpdated' | 'jobsSkipped' | 'jobsFailed' | 'industryFilled' | 'taxCodeFilled', number>;
   registered: string[];
   errors: CrawlErrorItem[];
 }
 
 export function newState(runId: string, params: CrawlParams, now: number): RunState {
   return {
-    v: 1,
+    v: 2,
     runId,
     params,
     createdAt: now,
@@ -89,7 +101,7 @@ export function newState(runId: string, params: CrawlParams, now: number): RunSt
     later: [],
     current: null,
     streak: [],
-    counts: { inserted: 0, updated: 0, duplicates: 0, failed: 0, jobsInserted: 0, jobsUpdated: 0, jobsSkipped: 0, jobsFailed: 0 },
+    counts: { inserted: 0, updated: 0, duplicates: 0, failed: 0, jobsInserted: 0, jobsUpdated: 0, jobsSkipped: 0, jobsFailed: 0, industryFilled: 0, taxCodeFilled: 0 },
     registered: [],
     errors: [],
   };
@@ -180,7 +192,9 @@ export class Engine {
     if (s.current) {
       const job = s.current.jobs.shift();
       if (job) return this.importJob(s.current, job);
+      const { current } = s;
       s.current = null;
+      await this.fillIndustry(current);
     }
     if (s.processed >= s.params.maxCompanies) return this.finish();
     const next = s.queue.shift();
@@ -306,7 +320,10 @@ export class Engine {
 
       const existing = index.find(probe) ?? index.find({ careerVietId: c.id, name: c.name });
       const row = mapCompany({ ...company, created_at: new Date(this.now()).toISOString() }, this.opts.mapping, () => undefined);
+      if (this.opts.enrich) row.tax_code = taxCodeFromIntro(company);
       const blanks = existing && s.params.updateExisting ? await blankColumns(this.deps.db, existing.id) : [];
+      // Khớp nhờ website thì có thể là công ty khác cùng tập đoàn: không điền mã số thuế.
+      if (existing && careerVietIdOf(existing) !== c.id && companyNameKey(existing.name) !== companyNameKey(company.name)) row.tax_code = '';
       if (row.logo_url && this.storesLogos && (!existing || blanks.includes('logo_url'))) row.logo_url = await this.saveLogo(row.logo_url, c.id, company.name);
 
       let target = { rowId: row.id, slug: row.seo_slug };
@@ -314,16 +331,43 @@ export class Engine {
         await insertCompany(this.deps.db, row);
         index.add({ ...row, gap: 0 });
         outcome = 'inserted';
+        if (row.tax_code) s.counts.taxCodeFilled++;
       } else {
         target = { rowId: existing.id, slug: existing.seo_slug || companySlug(company.name, c.id) };
         const filled = await fillBlanks(this.deps.db, existing.id, blanks, row);
         outcome = filled.length > 0 ? 'updated' : 'duplicates';
+        if (filled.includes('tax_code')) s.counts.taxCodeFilled++;
       }
-      s.current = { id: c.id, name: company.name, ...target, jobs: await this.selectJobs(c, listed) };
+      const wantsIndustry = this.opts.enrich && (!existing || blanks.includes('industry'));
+      s.current = {
+        id: c.id,
+        name: company.name,
+        ...target,
+        jobs: await this.selectJobs(c, listed),
+        industries: wantsIndustry ? [] : null,
+        duplicate: outcome === 'duplicates',
+      };
     } catch (err) {
       this.failure('company', c.name ?? c.id, err);
     } finally {
       s.counts[outcome]++;
+    }
+  }
+
+  /** Sau khi tải hết tin của công ty: điền ngành xuất hiện nhiều nhất trong các tin vừa tải. */
+  private async fillIndustry(c: NonNullable<RunState['current']>): Promise<void> {
+    const industry = topIndustry(c.industries ?? []);
+    if (!industry) return;
+    const { counts } = this.state;
+    try {
+      await fillBlanks(this.deps.db, c.rowId, ['industry'], { industry });
+      counts.industryFilled++;
+      if (c.duplicate) {
+        counts.duplicates--;
+        counts.updated++;
+      }
+    } catch (err) {
+      this.failure('company', c.name, new Error(`không ghi được lĩnh vực: ${messageOf(err)}`));
     }
   }
 
@@ -415,6 +459,7 @@ export class Engine {
       const raw = parseJobPage(html, { url: ref.url, crawledAt: new Date(now).toISOString() });
       const { job } = normalizeJob(raw, { sitemapLastmod: null, today: vnDateOf(new Date(now)) });
       s.streak = [];
+      if (this.belongsTo(c, raw.company)) c.industries?.push(job.industries);
 
       if (ref.renew) {
         const renewed =
@@ -443,6 +488,10 @@ export class Engine {
       s.counts.jobsFailed++;
       this.failure('job', ref.jobId, err);
     }
+  }
+
+  private belongsTo(c: NonNullable<RunState['current']>, company: { sourceCompanyId: string | null; name: string | null }): boolean {
+    return (!company.sourceCompanyId || company.sourceCompanyId === c.id) && !(company.name && isAnonymousCompany(company.name));
   }
 
   private skipReason(
@@ -551,6 +600,7 @@ export class Engine {
       `Đã quét ${c.inserted + c.updated + c.duplicates + c.failed} doanh nghiệp: ${c.inserted} mới, ${c.updated} cập nhật, ${c.duplicates} trùng, ${c.failed} lỗi.`,
       `Tin tuyển dụng: ${c.jobsInserted} mới, ${c.jobsUpdated} gia hạn, ${c.jobsSkipped} bỏ qua, ${c.jobsFailed} lỗi.`,
     ];
+    if (this.opts.enrich) parts.push(`Bổ sung từ CareerViet: ${c.industryFilled} lĩnh vực, ${c.taxCodeFilled} mã số thuế.`);
     if (s.registered.length) {
       const names = s.registered.slice(0, 3).join(', ') + (s.registered.length > 3 ? '…' : '');
       parts.push(`Không nhập ${s.registered.length} doanh nghiệp đã có tài khoản nhà tuyển dụng: ${names}.`);

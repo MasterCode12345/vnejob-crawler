@@ -1,6 +1,7 @@
 import type { DbCompany, DbJob } from '../../export/dataset.js';
 import { isPastDeadline, vnDateOf } from '../../normalize/date.js';
 import type { VnejobConfig } from './config.js';
+import { taxCodeFromIntro, topIndustry } from './enrich.js';
 import { companyId, isAnonymousCompany, mapCompany, toEpoch } from './map-company.js';
 import { mapJob, primaryLocation } from './map-job.js';
 import type { EmployerJobRow, ImportedCompanyRow, ImportedJobSourceRow, MappingNote } from './types.js';
@@ -70,6 +71,10 @@ export function buildExport(
     else eligible.push(j);
   }
 
+  // Tính trên mọi tin trong staging của công ty, kể cả tin hết hạn không được xuất.
+  const industries = new Map<number, string[][]>();
+  for (const j of ds.jobs) if (j.company_id != null) industries.set(j.company_id, [...(industries.get(j.company_id) ?? []), j.industries]);
+
   const notes: MappingNote[] = [];
   const addNote = (n: MappingNote) => notes.push(n);
   const companies = new Map<string, ImportedCompanyRow>();
@@ -79,7 +84,10 @@ export function buildExport(
     const c = companyOf(j)!;
     const cid = companyId(c.source_company_id);
     let company = companies.get(cid);
-    if (!company) companies.set(cid, (company = mapCompany(c, cfg, addNote)));
+    if (!company) {
+      company = { ...mapCompany(c, cfg, addNote), industry: topIndustry(industries.get(c.id) ?? []), tax_code: taxCodeFromIntro(c) };
+      companies.set(cid, company);
+    }
     const job = mapJob(j, cfg.employerIdMode === 'fixed' ? cfg.fixedEmployerId : cid, cfg, addNote);
     jobs.push(job);
     sources.push({ source_url: job.source_url, job_id: job.id, company_slug: company.seo_slug, imported_at: toEpoch(exportedAt, cfg) });

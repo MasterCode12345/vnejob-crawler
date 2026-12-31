@@ -108,3 +108,4 @@ Dấu hiệu dùng: HTTP 403/429, hoặc trang 200 nhưng thiếu cả `#job-pos
   - tổng đài 1800/1900 (trừ số tròn như 18000000, hoặc khi theo sau là đơn vị tiền/số lượng);
   - mọi số đứng sau nhãn ĐT/Tel/Fax/Phone/Điện thoại/Hotline, kể cả số nước ngoài;
   - SĐT/email viết có entity (`&nbsp;`, `&#64;`).
+  - KHÔNG ẩn mã số thuế: dãy đúng 10 số hoặc 10 số-3 số đứng ngay sau nhãn "Mã số thuế", "MST", "Mã số doanh nghiệp", "Mã số DN", "Tax code" (sửa 31/12/2026; trước đó `MST: 0312381417` bị ẩn nhầm như SĐT). Số có dấu cách/chấm hoặc không có nhãn thì vẫn ẩn.

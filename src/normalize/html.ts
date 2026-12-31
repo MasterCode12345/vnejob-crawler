@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import sanitizeHtml from 'sanitize-html';
 import { endsWithContactLabel, startsWithRedacted } from './contact-name.js';
-import { createRedactStats, redactPii, type RedactStats } from './pii.js';
+import { createRedactStats, redactShielded, shieldTaxCodes, unshieldTaxCodes, type RedactStats } from './pii.js';
 
 /** Chỉ giữ thẻ cơ bản, bỏ toàn bộ thuộc tính. */
 export const ALLOWED_TAGS = ['p', 'br', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i'] as const;
@@ -67,10 +67,11 @@ const INLINE_TAG_RE = /<\/?(?:strong|em|b|i)>/g;
  *  1. ẩn trong từng đoạn chữ giữa các thẻ (giữ nguyên định dạng);
  *  2. nếu vẫn còn thông tin bị cắt ngang bởi thẻ inline (vd "<b>0912</b> 345 678")
  *     thì bỏ thẻ inline của riêng khối đó rồi ẩn trên chữ thuần.
+ * Mã số thuế có nhãn được che trên cả HTML trước khi tách, vì nhãn và số hay nằm ở hai thẻ ("<strong>MST:</strong> 0312...").
  * Tên người có thể nằm riêng một khối ("<p>LIÊN HỆ:</p><p>Ms. Vân</p><p>0912...</p>") nên xét cả khối liền trước/sau.
  */
 export function redactSanitizedHtml(html: string, stats?: RedactStats): string {
-  const chunks = html.split(BLOCK_SPLIT_RE);
+  const chunks = shieldTaxCodes(html).split(BLOCK_SPLIT_RE);
   const plainOf = (c: string) => c.replace(INLINE_TAG_RE, '');
   const neighbour = (i: number, step: 1 | -1): string => {
     for (let k = i + step; k >= 0 && k < chunks.length; k += step) {
@@ -78,17 +79,17 @@ export function redactSanitizedHtml(html: string, stats?: RedactStats): string {
     }
     return '';
   };
-  return chunks
+  const redacted = chunks
     .map((chunk, i) => {
       if (i % 2 === 1 || !chunk) return chunk; // thẻ khối
-      const ctx = { contactBlock: endsWithContactLabel(neighbour(i, -1)) || startsWithRedacted(redactPii(neighbour(i, 1))) };
-      const hasPii = (text: string) => redactPii(text, undefined, ctx) !== text;
+      const ctx = { contactBlock: endsWithContactLabel(neighbour(i, -1)) || startsWithRedacted(redactShielded(neighbour(i, 1))) };
+      const hasPii = (text: string) => redactShielded(text, undefined, ctx) !== text;
       const plain = plainOf(chunk);
       if (!hasPii(plain)) return chunk;
       const local = createRedactStats();
       const bySegment = chunk
         .split(/(<[^>]+>)/)
-        .map((seg, j) => (j % 2 === 1 ? seg : redactPii(seg, local, ctx)))
+        .map((seg, j) => (j % 2 === 1 ? seg : redactShielded(seg, local, ctx)))
         .join('');
       if (!hasPii(plainOf(bySegment))) {
         if (stats) {
@@ -98,9 +99,10 @@ export function redactSanitizedHtml(html: string, stats?: RedactStats): string {
         }
         return bySegment;
       }
-      return redactPii(plain, stats, ctx);
+      return redactShielded(plain, stats, ctx);
     })
     .join('');
+  return unshieldTaxCodes(redacted);
 }
 
 /** HTML -> văn bản thuần (dùng cho CSV, tìm kiếm). */

@@ -5,6 +5,10 @@
     "headhunter", "headhunters", "headhunting", "tuyển dụng", "nhân sự", "cung ứng nhân lực", "cung ứng lao động",
     "recruitment", "recruiting", "staffing", "manpower", "talent", "HR", "human resources"
   ],
+  "functionOnlyIndustries": [
+    "Bán hàng / Kinh doanh", "Dịch vụ khách hàng", "Tiếp thị / Marketing", "Nhân sự", "Kế toán / Kiểm toán", "Hành chính / Thư ký",
+    "Mỹ thuật / Nghệ thuật / Thiết kế", "Biên phiên dịch", "Luật / Pháp lý", "Thu mua / Vật tư", "Quản lý chất lượng (QA/QC)", "Lao động phổ thông"
+  ],
   "placeholderLogoPattern": "/logo-default\\.",
   "salaryType": { "range": "range", "negotiable": "negotiable" },
   "level": {

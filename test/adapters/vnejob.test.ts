@@ -6,6 +6,7 @@ import { buildExport, type VnejobExport } from '../../src/adapters/vnejob/build.
 import { loadVnejobConfig } from '../../src/adapters/vnejob/config.js';
 import { companySlug, mapCompany, mapCompanySize, shortName } from '../../src/adapters/vnejob/map-company.js';
 import { companyIndustry, isValidTaxCode, staffingKeyword, taxCodeFromIntro, topIndustry } from '../../src/adapters/vnejob/enrich.js';
+import { VALUE_MAPS } from '../../src/adapters/vnejob/constants.js';
 import { deadlineIso, mapBenefits, mapExperience, mapJob, mapSalary } from '../../src/adapters/vnejob/map-job.js';
 import { PROVINCES, provinceFromAddress, resolveProvince } from '../../src/adapters/vnejob/provinces.js';
 import { renderReport } from '../../src/adapters/vnejob/report.js';
@@ -282,7 +283,7 @@ describe('cấu hình', () => {
 describe('bổ sung lĩnh vực và mã số thuế', () => {
   it('lĩnh vực: ngành có trong nhiều tin nhất và ít nhất 2 tin; hòa hoặc không có thì trống', () => {
     expect(topIndustry([['Xây dựng', 'Kiến trúc'], ['Kế toán', 'Xây dựng']])).toBe('Xây dựng');
-    expect(topIndustry([['Nhân sự']])).toBe(''); // chỉ một tin
+    expect(topIndustry([['Xây dựng']])).toBe(''); // chỉ một tin
     expect(topIndustry([['Xây dựng'], []])).toBe('');
     expect(topIndustry([['Xây dựng'], ['Xây dựng']])).toBe('Xây dựng');
     expect(topIndustry([['Xây dựng', 'Kiến trúc']])).toBe('');
@@ -290,6 +291,18 @@ describe('bổ sung lĩnh vực và mã số thuế', () => {
     expect(topIndustry([['A', 'A'], ['B']])).toBe(''); // một tin chỉ tính một lần cho mỗi ngành
     expect(topIndustry([[], ['']])).toBe('');
     expect(topIndustry([])).toBe('');
+  });
+
+  it('không tính ngành chỉ nói về vị trí; không còn ngành nào thì trống', () => {
+    // Giáo Dục Đại Dương (Ocean Edu): 5/5 tin có Bán hàng, 4/5 có Giáo dục
+    const sales = 'Bán hàng / Kinh doanh';
+    const edu = 'Giáo dục / Đào tạo';
+    expect(topIndustry([[sales, edu], [sales, edu], [sales, edu, 'Biên phiên dịch'], [sales, edu], [sales, 'Dịch vụ khách hàng']])).toBe(edu);
+    expect(topIndustry([['Mỹ thuật / Nghệ thuật / Thiết kế'], ['Mỹ thuật / Nghệ thuật / Thiết kế']])).toBe('');
+    expect(topIndustry([[sales, edu], [sales]])).toBe(''); // ngành còn lại chỉ có trong một tin
+    for (const i of VALUE_MAPS.functionOnlyIndustries) expect(topIndustry([[i], [i]])).toBe('');
+    // vừa là ngành vừa là chức năng: vẫn tính
+    for (const i of ['Vận chuyển / Giao nhận / Kho vận', 'CNTT - Phần mềm', 'Tài chính / Đầu tư']) expect(topIndustry([[i], [i]])).toBe(i);
   });
 
   it.each([
@@ -306,9 +319,9 @@ describe('bổ sung lĩnh vực và mã số thuế', () => {
   });
 
   it('match-report liệt kê công ty tuyển dụng hộ kèm từ khóa và lĩnh vực đã bỏ', () => {
-    const x = build([job(), job({ industries: ['Kế toán / Kiểm toán'] })], [company({ name: 'Công ty CP Talent Một' })]);
+    const x = build([job(), job({ industries: ['Ngân hàng'] })], [company({ name: 'Công ty CP Talent Một' })]);
     expect(x.companies[0]!.industry).toBe('');
-    expect(renderReport(x, cfg)).toContain('| Công ty CP Talent Một | careerviet-company-35A4F126 | talent | Kế toán / Kiểm toán |');
+    expect(renderReport(x, cfg)).toContain('| Công ty CP Talent Một | careerviet-company-35A4F126 | talent | Ngân hàng |');
   });
 
   it('số kiểm tra của mã số thuế', () => {
@@ -414,7 +427,7 @@ describe('verifyExport trên SQLite dựng từ docs/vnejob-schema.sql', () => {
   const write = async (over: Partial<typeof cfg> = {}) => {
     dir = await mkdtemp(join(tmpdir(), 'vnejob-export-'));
     const c = { ...cfg, ...over };
-    await writeExport(build([job(), job({ industries: ['Kế toán / Kiểm toán'] }), job({ company_id: 2 })], [company({ description_html: '<p>MST: 0312381417</p>' }), company({ id: 2, source_company_id: '35A00002', name: 'B' })], c), c, dir);
+    await writeExport(build([job(), job({ industries: ['Ngân hàng'] }), job({ company_id: 2 })], [company({ description_html: '<p>MST: 0312381417</p>' }), company({ id: 2, source_company_id: '35A00002', name: 'B' })], c), c, dir);
   };
   const failed = async () => (await verifyExport(dir, SCHEMA)).checks.filter((c) => !c.ok).map((c) => c.name);
 

@@ -273,7 +273,7 @@ Lấy từ dữ liệu CareerViet đã có, không thêm request. Code: [`enrich
 - Đếm số tin có mỗi ngành, lấy ngành có nhiều tin nhất. Ngành này phải có trong ít nhất 2 tin và nhiều hơn hẳn ngành thứ hai; không thì để trống.
 - Không điền cho công ty tuyển dụng hộ, headhunter, cung ứng nhân sự, vì tin của họ là tuyển cho khách hàng. Nhận ra bằng từ khóa trong tên, danh sách `staffingKeywords` ở [`value-maps.json`](../src/adapters/vnejob/value-maps.json). So khớp trọn từ, không phân biệt hoa thường và dấu, nên "HR" không khớp với "Thrive". `match-report.md` liệt kê các công ty bị loại để kiểm tra.
 - `export:vnejob` tính trên mọi tin của công ty trong staging, kể cả tin hết hạn. Tool Crawl tính trên các tin tải được trong lần chạy.
-- Không tính các ngành chỉ nói về vị trí đang tuyển, vì công ty nào cũng có thể tuyển: danh sách `functionOnlyIndustries` ở `value-maps.json`, tên phải giống CareerViet. Các ngành vừa là ngành kinh doanh vừa là chức năng (vd Vận chuyển / Giao nhận / Kho vận, CNTT - Phần mềm, Tài chính / Đầu tư) vẫn được tính.
+- Không tính 21 ngành chỉ nói về vị trí đang tuyển hoặc quá chung chung (vd "Bán hàng / Kinh doanh", "Kế toán / Kiểm toán", "Ngành khác"): danh sách `functionOnlyIndustries` ở `value-maps.json`, tên phải giống CareerViet. Trong đó "Tư vấn" và "Bảo trì / Sửa chữa" cũng có thể là ngành thật của công ty; vẫn loại vì thà để trống còn hơn điền nhầm. Muốn tính lại ngành nào thì gỡ khỏi danh sách. Các ngành vừa là ngành kinh doanh vừa là chức năng (vd Vận chuyển / Giao nhận / Kho vận, CNTT - Phần mềm, Tài chính / Đầu tư) vẫn được tính.
 - Hạn chế: đây là ngành của tin, không phải của công ty, nên vẫn có thể lệch khi công ty có ít tin.
 
 **`tax_code`**: phải đủ mọi điều kiện, thiếu một là để trống.

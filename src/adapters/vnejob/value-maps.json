@@ -7,7 +7,9 @@
   ],
   "functionOnlyIndustries": [
     "Bán hàng / Kinh doanh", "Dịch vụ khách hàng", "Tiếp thị / Marketing", "Nhân sự", "Kế toán / Kiểm toán", "Hành chính / Thư ký",
-    "Mỹ thuật / Nghệ thuật / Thiết kế", "Biên phiên dịch", "Luật / Pháp lý", "Thu mua / Vật tư", "Quản lý chất lượng (QA/QC)", "Lao động phổ thông"
+    "Mỹ thuật / Nghệ thuật / Thiết kế", "Biên phiên dịch", "Luật / Pháp lý", "Thu mua / Vật tư", "Quản lý chất lượng (QA/QC)", "Lao động phổ thông",
+    "Bán Hàng Kỹ Thuật", "Tiếp thị trực tuyến", "Quản lý điều hành", "An toàn lao động", "Thống kê", "Mới tốt nghiệp / Thực tập", "Ngành khác",
+    "Tư vấn", "Bảo trì / Sửa chữa"
   ],
   "placeholderLogoPattern": "/logo-default\\.",
   "salaryType": { "range": "range", "negotiable": "negotiable" },

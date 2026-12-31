@@ -301,6 +301,8 @@ describe('bổ sung lĩnh vực và mã số thuế', () => {
     expect(topIndustry([['Mỹ thuật / Nghệ thuật / Thiết kế'], ['Mỹ thuật / Nghệ thuật / Thiết kế']])).toBe('');
     expect(topIndustry([[sales, edu], [sales]])).toBe(''); // ngành còn lại chỉ có trong một tin
     for (const i of VALUE_MAPS.functionOnlyIndustries) expect(topIndustry([[i], [i]])).toBe('');
+    // Truyền Thông Kim Cương (tổng đài): "Tư vấn" không được thắng chỉ vì "Dịch vụ khách hàng" bị loại
+    expect(topIndustry([['Tư vấn', 'Dịch vụ khách hàng'], ['Tư vấn', 'Dịch vụ khách hàng'], ['Ngành khác']])).toBe('');
     // vừa là ngành vừa là chức năng: vẫn tính
     for (const i of ['Vận chuyển / Giao nhận / Kho vận', 'CNTT - Phần mềm', 'Tài chính / Đầu tư']) expect(topIndustry([[i], [i]])).toBe(i);
   });

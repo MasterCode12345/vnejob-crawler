@@ -1,6 +1,10 @@
 {
   "_note": "Quy đổi giá trị CareerViet -> VNeJOB (docs/mapping-vnejob.md mục 4). Giá trị không có ở đây được giữ nguyên văn và liệt kê trong match-report.md. Sửa file này khi VNeJOB xác nhận danh mục, không cần sửa code.",
   "anonymousCompanyNames": ["Bảo mật", "Công ty bảo mật", "Confidential"],
+  "staffingKeywords": [
+    "headhunter", "headhunters", "headhunting", "tuyển dụng", "nhân sự", "cung ứng nhân lực", "cung ứng lao động",
+    "recruitment", "recruiting", "staffing", "manpower", "talent", "HR", "human resources"
+  ],
   "placeholderLogoPattern": "/logo-default\\.",
   "salaryType": { "range": "range", "negotiable": "negotiable" },
   "level": {

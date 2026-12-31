@@ -7,8 +7,10 @@ export const D1_MAX_STATEMENT_BYTES = 100_000;
 
 /** Chạy lại KHÔNG ghi đè các cột này: VNeJOB có thể đã sửa sau khi nhập. */
 const COMPANY_KEEP: ReadonlyArray<keyof ImportedCompanyRow> = [
-  'id', 'source', 'created_at', 'status', 'is_featured', 'seo_slug', 'tax_code', 'email', 'hotline', 'founded_year', 'industry', 'ward',
+  'id', 'source', 'created_at', 'status', 'is_featured', 'seo_slug', 'email', 'hotline', 'founded_year', 'ward',
 ];
+/** Chạy lại chỉ điền các cột này khi đang trống; đã có giá trị thì giữ. */
+const COMPANY_FILL_IF_BLANK: ReadonlyArray<keyof ImportedCompanyRow> = ['tax_code', 'industry'];
 const JOB_KEEP: ReadonlyArray<keyof EmployerJobRow> = [
   'id', 'source', 'created_at', 'status', 'employer_id', 'view_count', 'seo_code', 'posted_by_user_id',
   'contact_name', 'contact_email', 'contact_phone', 'application_method', 'application_email', 'district', 'ward',
@@ -31,9 +33,10 @@ const updates = (cols: string[], keep: readonly string[]) =>
 
 export function companySql(r: ImportedCompanyRow): string {
   const cols = Object.keys(r);
+  const fill = COMPANY_FILL_IF_BLANK.map((c) => `${c}=CASE WHEN TRIM(imported_companies.${c})='' THEN excluded.${c} ELSE imported_companies.${c} END`);
   return (
     `INSERT INTO imported_companies (${cols.join(', ')}) VALUES (${Object.values(r).map(sqlLiteral).join(', ')}) ` +
-    `ON CONFLICT(id) DO UPDATE SET ${updates(cols, COMPANY_KEEP)} WHERE imported_companies.source=${sqlLiteral(COMPANY_SOURCE)};`
+    `ON CONFLICT(id) DO UPDATE SET ${updates(cols, [...COMPANY_KEEP, ...COMPANY_FILL_IF_BLANK])}, ${fill.join(', ')} WHERE imported_companies.source=${sqlLiteral(COMPANY_SOURCE)};`
   );
 }
 

@@ -53,7 +53,7 @@ Chi phí đo được, tính cả robots.txt, chuyển hướng và khoảng cá
 | Trường | Có thể điền | Quyết định |
 |---|---|---|
 | MST | 2/236 công ty tự ghi trong phần giới thiệu (KOTITI, AUSSCO) | Điền khi đủ điều kiện chặt, xem [`mapping-vnejob.md` mục 6.5](mapping-vnejob.md#65-lĩnh-vực-và-mã-số-thuế) |
-| Lĩnh vực | 57/236 công ty có một ngành xuất hiện nhiều nhất. 179 công ty bị hòa, đa số chỉ có 1 tin trong staging. Tool Crawl lấy tới 10 tin mỗi công ty nên có thể cao hơn | Điền ngành xuất hiện nhiều nhất trong các tin; hòa thì để trống |
+| Lĩnh vực | 57/236 công ty có một ngành xuất hiện nhiều nhất. 179 công ty bị hòa, đa số chỉ có 1 tin trong staging. Tool Crawl lấy tới 10 tin mỗi công ty nên có thể cao hơn | Điền ngành xuất hiện nhiều nhất, có trong ít nhất 2 tin; hòa hoặc là công ty tuyển dụng hộ thì để trống |
 | Năm thành lập | Tối đa 70/236 có câu nói về năm thành lập | Để trống, vì dễ nhầm năm của tập đoàn mẹ (vd TECO 1956, LOTTE 1948) |
 
 ## 4. Hướng có thể chọn cho MST của các công ty còn lại

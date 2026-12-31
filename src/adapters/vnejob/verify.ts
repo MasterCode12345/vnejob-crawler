@@ -164,6 +164,26 @@ export async function verifyExport(dir: string, schemaFile: string): Promise<Ver
         j.status === 'hidden' && j.view_count === 9 && j.title === jobs[0]!.title && c.tax_code === 'mst' && c.is_featured === 1,
       );
 
+      // Công ty đã nạp từ trước khi có lĩnh vực / MST: cột trống được điền, cột đã có giá trị thì giữ.
+      const got = () => new Map((db.prepare('SELECT id, tax_code, industry FROM imported_companies').all() as ImportedCompanyRow[]).map((r) => [r.id, r]));
+      db.exec("UPDATE imported_companies SET tax_code='', industry=' '");
+      importSql();
+      const filled = got();
+      db.exec("UPDATE imported_companies SET tax_code='', industry='đã sửa'");
+      importSql();
+      const mixed = got();
+      const wrong = companies
+        .filter((r) => {
+          const [f, m] = [filled.get(r.id), mixed.get(r.id)];
+          return f?.tax_code !== r.tax_code || f?.industry !== r.industry || m?.tax_code !== r.tax_code || m?.industry !== 'đã sửa';
+        })
+        .map((r) => r.id);
+      check(
+        'Nạp lại điền lĩnh vực và MST khi đang trống, giữ nguyên khi đã có giá trị',
+        wrong.length === 0,
+        list(wrong) || `${companies.filter((r) => r.industry).length} lĩnh vực, ${companies.filter((r) => r.tax_code).length} MST`,
+      );
+
       db.exec(TABLES.map((t) => `DELETE FROM ${t};`).join(''));
       db.prepare('INSERT INTO imported_job_sources VALUES (?,?,?,?)').run(jobs[0]!.source_url, 'tin-co-san', 'cong-ty-co-san', 1);
       importSql();

@@ -94,6 +94,15 @@ export function renderReport(x: VnejobExport, cfg: VnejobConfig): string {
   out.push(unmapped.length ? table(['Cột', 'Giá trị giữ nguyên văn', 'Số lần', 'Ví dụ'], unmapped) : 'Không có. Mọi giá trị đều có trong bảng quy đổi.', '');
   out.push('## Nên xem lại', '');
   out.push(review.length ? table(['Cột', 'Vấn đề', 'Số lần', 'Ví dụ'], review) : 'Không có.', '');
+  out.push('## Lĩnh vực và mã số thuế', '');
+  out.push(`Có lĩnh vực: ${x.companies.filter((c) => c.industry).length}/${x.companies.length} công ty. Có mã số thuế: ${x.companies.filter((c) => c.tax_code).length}/${x.companies.length} công ty.`, '');
+  out.push('Không điền lĩnh vực cho các công ty sau vì tên cho thấy là công ty tuyển dụng hộ hoặc cung ứng nhân sự. Loại nhầm thì sửa `staffingKeywords` trong `src/adapters/vnejob/value-maps.json`.', '');
+  out.push(
+    x.staffing.length
+      ? table(['Công ty', 'id', 'Từ khóa khớp', 'Lĩnh vực nếu không loại'], x.staffing.map((s) => [s.name, s.id, s.keyword, s.industry || '(vẫn trống)']))
+      : 'Không có công ty nào.',
+    '',
+  );
   out.push('## Giả định đang dùng (cần sếp xác nhận)', '');
   out.push(table(['Nội dung', 'Đang dùng', 'Sửa ở'], assumptions(cfg)), '', 'Giải thích từng giả định: `docs/mapping-vnejob.md`, mục 7.', '');
   out.push('## Số tin mỗi công ty', '');

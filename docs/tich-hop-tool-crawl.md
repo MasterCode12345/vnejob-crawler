@@ -136,7 +136,9 @@ while (!s.done) {
 - Công ty mà CareerViet cũng không có thông tin (vd không ghi website) sẽ được thử lại ở mỗi lần bật cập nhật, sau các công ty có tin mới.
 
 **Lĩnh vực và mã số thuế** (`enrich`, mặc định bật, không tốn thêm request)
-- `industry`: ngành xuất hiện trong nhiều tin nhất, tính trên các tin của công ty được tải trong lần chạy. Hòa thì để trống. Đây là ngành CareerViet gắn cho **tin**, nên công ty có ít tin có thể nhận ngành của vị trí đang tuyển (vd công ty thực phẩm chỉ tuyển thư ký → "Hành chính / Thư ký").
+- `industry`: ngành xuất hiện trong nhiều tin nhất, tính trên các tin của công ty được tải trong lần chạy. Ngành này phải có trong ít nhất 2 tin và nhiều hơn hẳn ngành thứ hai; không thì để trống.
+  - Công ty tuyển dụng hộ hoặc cung ứng nhân sự (tên chứa từ khóa trong `staffingKeywords` của [`value-maps.json`](../src/adapters/vnejob/value-maps.json), vd "headhunter", "nhân sự", "HR") luôn để trống, vì tin của họ là tuyển cho khách hàng.
+  - Đây là ngành CareerViet gắn cho **tin**, nên vẫn có thể lệch với ngành của công ty.
 - `tax_code`: chỉ lấy khi công ty tự ghi trong phần giới thiệu trên CareerViet và đủ mọi điều kiện:
   - cả bài chỉ có đúng một mã, đứng ngay sau nhãn "Mã số thuế", "MST" hoặc "Mã số doanh nghiệp";
   - đúng 10 số hoặc 10 số-3 số, và đúng số kiểm tra;
@@ -181,7 +183,7 @@ Tham số thứ ba của `runCareerVietCrawl` và `startRun`, thứ ba của `st
 | `mapping.applicationMethod` | `'VNeJOB'` | Cột `application_method` |
 | `mapping.contentFormat` | `'html'` | `'text'` nếu trang hiển thị chữ thuần |
 
-Bảng quy đổi cấp bậc, hình thức, học vấn, loại hình nằm trong [`value-maps.json`](../src/adapters/vnejob/value-maps.json); chi tiết từng cột ở [`mapping-vnejob.md`](mapping-vnejob.md). Sửa file này hoặc sửa `src/core` xong thì chạy `npm run build:toolcrawl` và chép lại hai file ở mục 1.
+Bảng quy đổi cấp bậc, hình thức, học vấn, loại hình và danh sách từ khóa công ty tuyển dụng hộ nằm trong [`value-maps.json`](../src/adapters/vnejob/value-maps.json); chi tiết từng cột ở [`mapping-vnejob.md`](mapping-vnejob.md). Sửa file này hoặc sửa `src/core` xong thì chạy `npm run build:toolcrawl` và chép lại hai file ở mục 1.
 
 ## 8. Lần chạy đầu tiên
 

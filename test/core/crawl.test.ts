@@ -289,9 +289,18 @@ describe('enrich: lĩnh vực và mã số thuế', () => {
     expect(off.calls).toEqual(s.calls);
   });
 
+  it('chỉ có một tin, hoặc là công ty tuyển dụng hộ: để trống', async () => {
+    const one = c();
+    one.jobs = [{ id: jid(1, 0), industries: ['Nhân sự'] }];
+    expect((await run(site(one))).industryFilled).toBe(0);
+    db = createD1();
+    expect((await run(site({ ...c(), name: 'Công ty TNHH Talent Một' }))).industryFilled).toBe(0);
+    expect(rows('imported_companies')[0].industry).toBe('');
+  });
+
   it('ngành hòa thì để trống', async () => {
     const x = c();
-    x.jobs = [{ id: jid(1, 0), industries: ['A', 'B'] }];
+    x.jobs = [0, 1].map((i) => ({ id: jid(1, i), industries: ['A', 'B'] }));
     expect((await run(site(x))).industryFilled).toBe(0);
     expect(rows('imported_companies')[0].industry).toBe('');
   });

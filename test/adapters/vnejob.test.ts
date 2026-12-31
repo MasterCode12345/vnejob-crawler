@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildExport, type VnejobExport } from '../../src/adapters/vnejob/build.js';
 import { loadVnejobConfig } from '../../src/adapters/vnejob/config.js';
 import { companySlug, mapCompany, mapCompanySize, shortName } from '../../src/adapters/vnejob/map-company.js';
-import { isValidTaxCode, taxCodeFromIntro, topIndustry } from '../../src/adapters/vnejob/enrich.js';
+import { companyIndustry, isValidTaxCode, staffingKeyword, taxCodeFromIntro, topIndustry } from '../../src/adapters/vnejob/enrich.js';
 import { deadlineIso, mapBenefits, mapExperience, mapJob, mapSalary } from '../../src/adapters/vnejob/map-job.js';
 import { PROVINCES, provinceFromAddress, resolveProvince } from '../../src/adapters/vnejob/provinces.js';
 import { renderReport } from '../../src/adapters/vnejob/report.js';
@@ -280,14 +280,35 @@ describe('cấu hình', () => {
 });
 
 describe('bổ sung lĩnh vực và mã số thuế', () => {
-  it('lĩnh vực: ngành có trong nhiều tin nhất; hòa hoặc không có thì trống', () => {
+  it('lĩnh vực: ngành có trong nhiều tin nhất và ít nhất 2 tin; hòa hoặc không có thì trống', () => {
     expect(topIndustry([['Xây dựng', 'Kiến trúc'], ['Kế toán', 'Xây dựng']])).toBe('Xây dựng');
-    expect(topIndustry([['Xây dựng']])).toBe('Xây dựng');
+    expect(topIndustry([['Nhân sự']])).toBe(''); // chỉ một tin
+    expect(topIndustry([['Xây dựng'], []])).toBe('');
+    expect(topIndustry([['Xây dựng'], ['Xây dựng']])).toBe('Xây dựng');
     expect(topIndustry([['Xây dựng', 'Kiến trúc']])).toBe('');
     expect(topIndustry([['A', 'B'], ['A', 'B'], ['C']])).toBe('');
     expect(topIndustry([['A', 'A'], ['B']])).toBe(''); // một tin chỉ tính một lần cho mỗi ngành
     expect(topIndustry([[], ['']])).toBe('');
     expect(topIndustry([])).toBe('');
+  });
+
+  it.each([
+    'Headhunter HRchannels Group', 'CÔNG TY TNHH TALENT VIỆT', 'Công ty CP Tuyển Dụng ABC', 'Công ty Dịch vụ NHÂN SỰ Xanh', 'ABC Recruitment', 'ABC Staffing Vietnam',
+    'ManPower Việt Nam', 'HR Partners', 'Công ty ABC-HR', 'Công ty Cung ứng lao động X',
+  ])('công ty tuyển dụng hộ không lấy lĩnh vực từ tin: %s', (name) => {
+    expect(staffingKeyword(name)).not.toBeNull();
+    expect(companyIndustry(name, [['Xây dựng'], ['Xây dựng']])).toBe('');
+  });
+
+  it.each(['Công ty TNHH Thrive', 'Công ty CP Chrome Việt', 'Shroff Vietnam', 'Talentnet', 'Công ty Nhân Sâm'])('từ khóa phải trọn từ, không loại nhầm: %s', (name) => {
+    expect(staffingKeyword(name)).toBeNull();
+    expect(companyIndustry(name, [['Xây dựng'], ['Xây dựng']])).toBe('Xây dựng');
+  });
+
+  it('match-report liệt kê công ty tuyển dụng hộ kèm từ khóa và lĩnh vực đã bỏ', () => {
+    const x = build([job(), job({ industries: ['Kế toán / Kiểm toán'] })], [company({ name: 'Công ty CP Talent Một' })]);
+    expect(x.companies[0]!.industry).toBe('');
+    expect(renderReport(x, cfg)).toContain('| Công ty CP Talent Một | careerviet-company-35A4F126 | talent | Kế toán / Kiểm toán |');
   });
 
   it('số kiểm tra của mã số thuế', () => {
@@ -374,10 +395,14 @@ describe('SQL', () => {
     expect(() => sqlLiteral(Number.NaN)).toThrow();
   });
 
-  it('không ghi đè cột VNeJOB quản lý', () => {
+  it('không ghi đè cột VNeJOB quản lý; mã số thuế và lĩnh vực chỉ điền khi đang trống', () => {
     const set = /DO UPDATE SET (.*) WHERE/.exec(companySql(mapCompany(company(), cfg, () => undefined)))![1]!;
-    for (const c of ['status', 'tax_code', 'email', 'hotline', 'seo_slug', 'is_featured', 'created_at']) expect(set).not.toContain(`${c}=`);
+    for (const c of ['status', 'email', 'hotline', 'seo_slug', 'is_featured', 'created_at']) expect(set).not.toContain(`${c}=`);
     expect(set).toContain('logo_url=excluded.logo_url');
+    for (const c of ['tax_code', 'industry']) {
+      expect(set).toContain(`${c}=CASE WHEN TRIM(imported_companies.${c})='' THEN excluded.${c} ELSE imported_companies.${c} END`);
+      expect(set).not.toContain(`${c}=excluded`);
+    }
   });
 });
 
@@ -389,7 +414,7 @@ describe('verifyExport trên SQLite dựng từ docs/vnejob-schema.sql', () => {
   const write = async (over: Partial<typeof cfg> = {}) => {
     dir = await mkdtemp(join(tmpdir(), 'vnejob-export-'));
     const c = { ...cfg, ...over };
-    await writeExport(build([job(), job(), job({ company_id: 2 })], [company({ description_html: '<p>MST: 0312381417</p>' }), company({ id: 2, source_company_id: '35A00002', name: 'B' })], c), c, dir);
+    await writeExport(build([job(), job({ industries: ['Kế toán / Kiểm toán'] }), job({ company_id: 2 })], [company({ description_html: '<p>MST: 0312381417</p>' }), company({ id: 2, source_company_id: '35A00002', name: 'B' })], c), c, dir);
   };
   const failed = async () => (await verifyExport(dir, SCHEMA)).checks.filter((c) => !c.ok).map((c) => c.name);
 
@@ -432,6 +457,18 @@ describe('verifyExport trên SQLite dựng từ docs/vnejob-schema.sql', () => {
     const f = join(dir, 'jobs.json');
     await writeFile(f, (await readFile(f, 'utf8')).replace('Mô tả;', 'Gọi 0909123456;'));
     expect(await failed()).toContain('Không còn SĐT, email, tên người liên hệ trong nội dung');
+  });
+
+  it('phát hiện SQL nạp lại không điền cột trống, hoặc ghi đè cột đã có giá trị', async () => {
+    const name = 'Nạp lại điền lĩnh vực và MST khi đang trống, giữ nguyên khi đã có giá trị';
+    await write();
+    expect((await verifyExport(dir, SCHEMA)).checks.find((c) => c.name === name)).toMatchObject({ ok: true, detail: '1 lĩnh vực, 1 MST' });
+    await tamper(/, industry=CASE WHEN .*? END(?= WHERE)/g, '');
+    expect(await failed()).toContain(name);
+    await rm(dir, { recursive: true });
+    await write();
+    await tamper(/, industry=CASE WHEN .*? END(?= WHERE)/g, ', industry=excluded.industry');
+    expect(await failed()).toContain(name);
   });
 
   it('README ghi đúng lệnh hoàn tác đã được kiểm tra', async () => {

@@ -1,5 +1,5 @@
 import { companyNameKey } from '../adapters/vnejob/company-name.js';
-import { taxCodeFromIntro, topIndustry } from '../adapters/vnejob/enrich.js';
+import { companyIndustry, taxCodeFromIntro } from '../adapters/vnejob/enrich.js';
 import { deadlineIso, mapJob, primaryLocation } from '../adapters/vnejob/map-job.js';
 import { companySlug, isAnonymousCompany, mapCompany, toEpoch } from '../adapters/vnejob/map-company.js';
 import { resolveProvince } from '../adapters/vnejob/provinces.js';
@@ -356,7 +356,7 @@ export class Engine {
 
   /** Sau khi tải hết tin của công ty: điền ngành xuất hiện nhiều nhất trong các tin vừa tải. */
   private async fillIndustry(c: NonNullable<RunState['current']>): Promise<void> {
-    const industry = topIndustry(c.industries ?? []);
+    const industry = companyIndustry(c.name, c.industries ?? []);
     if (!industry) return;
     const { counts } = this.state;
     try {

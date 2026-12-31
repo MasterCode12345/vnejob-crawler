@@ -6,15 +6,37 @@
 import type { StagingCompany } from '../../careerviet/types.js';
 import { htmlToText } from '../../normalize/html.js';
 import { TAX_CODE_RE } from '../../normalize/pii.js';
+import { foldKey } from '../../normalize/text.js';
 import { companyNameKey } from './company-name.js';
+import { VALUE_MAPS } from './constants.js';
 
-/** Ngành xuất hiện trong nhiều tin nhất; hòa hoặc không có thì ''. Mỗi phần tử là danh sách ngành của một tin. */
+/** Công ty chỉ có một tin thường mang ngành của vị trí đang tuyển, không phải ngành của công ty. */
+const MIN_JOBS_FOR_INDUSTRY = 2;
+
+/**
+ * Ngành xuất hiện trong nhiều tin nhất, phải có trong ít nhất 2 tin và nhiều hơn hẳn ngành thứ hai; không thì ''.
+ * Mỗi phần tử là danh sách ngành của một tin.
+ */
 export function topIndustry(jobs: ReadonlyArray<readonly string[]>): string {
   const count = new Map<string, number>();
   for (const industries of jobs) for (const i of new Set(industries)) if (i.trim()) count.set(i, (count.get(i) ?? 0) + 1);
   const [first, second] = [...count].sort((a, b) => b[1] - a[1]);
-  return first && first[1] !== second?.[1] ? first[0] : '';
+  return first && first[1] >= MIN_JOBS_FOR_INDUSTRY && first[1] !== second?.[1] ? first[0] : '';
 }
+
+const STAFFING_KEYWORDS = VALUE_MAPS.staffingKeywords.map((label) => ({ label, key: ` ${foldKey(label)} ` }));
+
+/**
+ * Từ khóa cho thấy công ty tuyển dụng hộ / cung ứng nhân sự (value-maps.json), hoặc null. Tin của họ là tuyển cho
+ * khách hàng nên không nói lên lĩnh vực của họ. So khớp trọn từ, không phân biệt hoa thường và dấu.
+ */
+export function staffingKeyword(name: string): string | null {
+  const key = ` ${foldKey(name)} `;
+  return STAFFING_KEYWORDS.find((k) => key.includes(k.key))?.label ?? null;
+}
+
+/** Lĩnh vực được điền cho công ty, hoặc ''. */
+export const companyIndustry = (name: string, jobs: ReadonlyArray<readonly string[]>): string => (staffingKeyword(name) ? '' : topIndustry(jobs));
 
 /** Chữ số thứ 10 của mã số thuế doanh nghiệp là số kiểm tra tính từ 9 số đầu. */
 export function isValidTaxCode(code: string): boolean {

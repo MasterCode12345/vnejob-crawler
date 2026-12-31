@@ -20,7 +20,7 @@ Thứ tự nạp: `imported_companies` → `employer_jobs` → `imported_job_sou
 | `id` | `"careerviet-company-" + source_company_id` | bỏ qua công ty | Có |
 | `name` | `name` | bỏ qua công ty | Có |
 | `short_name` | `name` bỏ phần loại hình ở đầu ("Công ty TNHH", "Công ty Cổ phần", "CTCP"…), giữ dấu | `name` | Hỏi #9 |
-| `industry` | Ngành xuất hiện trong nhiều tin nhất của công ty, xem [mục 6.5](#65-lĩnh-vực-và-mã-số-thuế) | `''` (kể cả khi hòa) | Hỏi #9 |
+| `industry` | Ngành xuất hiện trong nhiều tin nhất của công ty, xem [mục 6.5](#65-lĩnh-vực-và-mã-số-thuế) | `''` (hầu hết công ty) | Hỏi #9 |
 | `tax_code` | Mã công ty tự ghi trong `description_html`, chỉ khi chắc chắn, xem [mục 6.5](#65-lĩnh-vực-và-mã-số-thuế) | `''` (hầu hết công ty) | Có |
 | `email` | `''` | | Có |
 | `logo_url` | `logo_url`, hoặc `''` khi `VNEJOB_LOGO_MODE=empty`; ảnh mặc định của CareerViet (`logo-default.png`, 7 công ty) → `''` | `''` | Hỏi #10 |
@@ -253,7 +253,7 @@ Khi `id` đã tồn tại, chỉ cập nhật phần nội dung lấy từ Caree
 
 | Bảng | Không ghi đè khi chạy lại |
 |---|---|
-| `imported_companies` | `created_at`, `status`, `is_featured`, `seo_slug`, `tax_code`, `email`, `hotline`, `founded_year`, `industry`, `ward` |
+| `imported_companies` | `created_at`, `status`, `is_featured`, `seo_slug`, `email`, `hotline`, `founded_year`, `ward`; riêng `tax_code` và `industry` được điền khi đang trống, đã có giá trị thì giữ |
 | `employer_jobs` | `created_at`, `status`, `employer_id`, `view_count`, `seo_code`, `posted_by_user_id`, ba cột `contact_*`, `application_method`, `application_email`, `district`, `ward`, mọi cột id danh mục |
 | `imported_job_sources` | `job_id`, `imported_at` |
 
@@ -270,9 +270,10 @@ Nạp thẳng vào DB sẽ không tạo dòng trong `job_published_events`, nên
 Lấy từ dữ liệu CareerViet đã có, không thêm request. Code: [`enrich.ts`](../src/adapters/vnejob/enrich.ts), dùng chung cho `export:vnejob` và Tool Crawl (tùy chọn `enrich`, mặc định bật; `export:vnejob` luôn bật).
 
 **`industry`**
-- Đếm số tin có mỗi ngành, lấy ngành có nhiều tin nhất. Hòa thì để trống.
+- Đếm số tin có mỗi ngành, lấy ngành có nhiều tin nhất. Ngành này phải có trong ít nhất 2 tin và nhiều hơn hẳn ngành thứ hai; không thì để trống.
+- Không điền cho công ty tuyển dụng hộ, headhunter, cung ứng nhân sự, vì tin của họ là tuyển cho khách hàng. Nhận ra bằng từ khóa trong tên, danh sách `staffingKeywords` ở [`value-maps.json`](../src/adapters/vnejob/value-maps.json). So khớp trọn từ, không phân biệt hoa thường và dấu, nên "HR" không khớp với "Thrive". `match-report.md` liệt kê các công ty bị loại để kiểm tra.
 - `export:vnejob` tính trên mọi tin của công ty trong staging, kể cả tin hết hạn. Tool Crawl tính trên các tin tải được trong lần chạy.
-- Hạn chế: đây là ngành của tin, không phải của công ty. Công ty chỉ có một tin có thể nhận ngành của vị trí đang tuyển, vd Acecook → "Vận chuyển / Giao nhận / Kho vận", Kirby → "Nhân sự".
+- Hạn chế: đây là ngành của tin, không phải của công ty, nên vẫn có thể lệch. Vd Giáo Dục Đại Dương (Ocean Edu) → "Bán hàng / Kinh doanh", vì 5/5 tin có ngành này và chỉ 4/5 có "Giáo dục / Đào tạo".
 
 **`tax_code`**: phải đủ mọi điều kiện, thiếu một là để trống.
 - Cả phần giới thiệu chỉ có đúng một mã, đứng ngay sau nhãn "Mã số thuế", "MST" hoặc "Mã số doanh nghiệp". Không nhận "Số giấy chứng nhận đăng ký doanh nghiệp", vì số giấy chứng nhận cũ có thể khác mã số thuế.
@@ -280,7 +281,7 @@ Lấy từ dữ liệu CareerViet đã có, không thêm request. Code: [`enrich
 - Tên pháp lý gần nhất đứng trước mã, nếu có, là tên công ty đó. Nhờ vậy không lấy mã của công ty mẹ hay đối tác.
 - Loại hình không phải "Cá nhân".
 
-Hai cột này không bị ghi đè khi nạp lại (mục 6.4). Vì vậy, công ty đã nạp trước khi có chức năng này sẽ không được điền khi nạp lại file SQL; Tool Crawl với `updateExisting = true` sẽ bổ sung dần.
+Khi nạp lại file SQL, hai cột này chỉ được điền nếu đang trống, đã có giá trị thì giữ nguyên (mục 6.4). `verify:vnejob` kiểm tra cả hai trường hợp.
 
 ---
 

@@ -1,7 +1,7 @@
 import type { DbCompany, DbJob } from '../../export/dataset.js';
 import { isPastDeadline, vnDateOf } from '../../normalize/date.js';
 import type { VnejobConfig } from './config.js';
-import { taxCodeFromIntro, topIndustry } from './enrich.js';
+import { companyIndustry, staffingKeyword, taxCodeFromIntro, topIndustry } from './enrich.js';
 import { companyId, isAnonymousCompany, mapCompany, toEpoch } from './map-company.js';
 import { mapJob, primaryLocation } from './map-job.js';
 import type { EmployerJobRow, ImportedCompanyRow, ImportedJobSourceRow, MappingNote } from './types.js';
@@ -37,6 +37,16 @@ export interface VnejobExport {
   sources: ImportedJobSourceRow[];
   skipped: SkippedJob[];
   notes: MappingNote[];
+  /** Công ty xuất ra nhưng không điền lĩnh vực vì tên cho thấy là công ty tuyển dụng hộ. */
+  staffing: StaffingCompany[];
+}
+
+export interface StaffingCompany {
+  id: string;
+  name: string;
+  keyword: string;
+  /** Lĩnh vực sẽ được điền nếu không loại; '' khi đằng nào cũng để trống. */
+  industry: string;
 }
 
 function skipReason(j: DbJob, company: DbCompany | undefined, today: string): { reason: SkipReason; detail: string } | null {
@@ -77,6 +87,7 @@ export function buildExport(
 
   const notes: MappingNote[] = [];
   const addNote = (n: MappingNote) => notes.push(n);
+  const staffing: StaffingCompany[] = [];
   const companies = new Map<string, ImportedCompanyRow>();
   const jobs: EmployerJobRow[] = [];
   const sources: ImportedJobSourceRow[] = [];
@@ -85,7 +96,10 @@ export function buildExport(
     const cid = companyId(c.source_company_id);
     let company = companies.get(cid);
     if (!company) {
-      company = { ...mapCompany(c, cfg, addNote), industry: topIndustry(industries.get(c.id) ?? []), tax_code: taxCodeFromIntro(c) };
+      const jobIndustries = industries.get(c.id) ?? [];
+      company = { ...mapCompany(c, cfg, addNote), industry: companyIndustry(c.name, jobIndustries), tax_code: taxCodeFromIntro(c) };
+      const keyword = staffingKeyword(c.name);
+      if (keyword) staffing.push({ id: cid, name: c.name, keyword, industry: topIndustry(jobIndustries) });
       companies.set(cid, company);
     }
     const job = mapJob(j, cfg.employerIdMode === 'fixed' ? cfg.fixedEmployerId : cid, cfg, addNote);
@@ -103,5 +117,6 @@ export function buildExport(
     sources,
     skipped,
     notes,
+    staffing,
   };
 }

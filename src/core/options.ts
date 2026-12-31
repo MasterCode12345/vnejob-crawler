@@ -8,6 +8,7 @@ export class CrawlParamError extends Error {
 
 export interface ResolvedOptions {
   maxJobsPerCompany: number;
+  enrich: boolean;
   logRun: boolean;
   runSource: string;
   runStatus: { running: string; completed: string; failed: string };
@@ -42,6 +43,7 @@ export function resolveOptions(o: CrawlOptions = {}): ResolvedOptions {
   const base = (o.logoPublicBaseUrl ?? '').replace(/\/+$/, '');
   return {
     maxJobsPerCompany: int(o.maxJobsPerCompany ?? 10, 'maxJobsPerCompany', 0, 500),
+    enrich: o.enrich ?? true,
     logRun: o.logRun ?? false,
     runSource: o.runSource ?? 'careerviet',
     runStatus: o.runStatus ?? { running: 'running', completed: 'completed', failed: 'failed' },

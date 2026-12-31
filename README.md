@@ -74,7 +74,7 @@ Thay `TEN_DB_THU` bằng tên database **thử nghiệm**. Phải có `--remote`
 
 4. Chạy lại câu lệnh ở bước 1 và so với số lượng trong `match-report.md`. Sau đó mở trang tin và trang công ty trên bản thử nghiệm để xem hiển thị.
 
-Nạp lại nhiều lần không tạo dòng trùng. Khi nạp lại, chỉ nội dung lấy từ CareerViet được cập nhật; trạng thái, mã số thuế, lượt xem, `employer_id` và các cột id danh mục đã sửa trên VNeJOB được giữ nguyên. Vì vậy, đổi `VNEJOB_JOB_STATUS` hoặc `VNEJOB_EMPLOYER_ID_MODE` chỉ có tác dụng với tin mới; muốn áp dụng cho tin đã nạp thì hoàn tác rồi nạp lại.
+Nạp lại nhiều lần không tạo dòng trùng. Khi nạp lại, chỉ nội dung lấy từ CareerViet được cập nhật; trạng thái, lượt xem, `employer_id` và các cột id danh mục đã sửa trên VNeJOB được giữ nguyên. Mã số thuế và lĩnh vực của công ty chỉ được điền khi đang trống. Vì vậy, đổi `VNEJOB_JOB_STATUS` hoặc `VNEJOB_EMPLOYER_ID_MODE` chỉ có tác dụng với tin mới; muốn áp dụng cho tin đã nạp thì hoàn tác rồi nạp lại.
 
 Tin đã nạp mà sau đó hết hạn hoặc bị gỡ trên CareerViet thì **không** tự ẩn trên VNeJOB.
 

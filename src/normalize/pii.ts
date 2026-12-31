@@ -5,6 +5,7 @@ import { foldKey } from './text.js';
  * Lọc thông tin cá nhân: KHÔNG lưu tên người liên hệ, số điện thoại, email.
  * - Mục có nhãn liên hệ (Người liên hệ, Điện thoại, Email, Zalo...) bị bỏ hẳn.
  * - Số điện thoại / email nằm trong văn bản được thay bằng REDACTED.
+ * - Mã số thuế doanh nghiệp đứng ngay sau nhãn ("MST: 0312381417") được giữ, dù trông giống SĐT 10 số.
  * - Tên người liên hệ viết tự do được ẩn theo ngữ cảnh (danh xưng cạnh SĐT/email đã ẩn hoặc sau "Liên hệ"), xem contact-name.ts.
  * Lưu ý: tên người không kèm danh xưng và không nằm cạnh nhãn liên hệ thì không nhận diện được.
  */
@@ -27,6 +28,21 @@ const LABELED_PHONE_RE =
 /** Số tiền / quy mô dạng 2.000.000.000 hoặc 1,000,000 — không phải SĐT. */
 const THOUSANDS_RE = /^\d{1,3}(?:([.,])\d{3})(?:\1\d{3})*$/;
 
+/**
+ * Nhãn mã số thuế, rồi chỉ có dấu câu / khoảng trắng / thẻ HTML, rồi đúng 10 số hoặc 10 số-3 số.
+ * "MST cá nhân: ..." hay "MST: 0909 123 456" không khớp nên vẫn bị ẩn như SĐT.
+ */
+export const TAX_CODE_RE =
+  /((?<![\p{L}\p{N}])(?:mã số thuế|mã số doanh nghiệp|mã số dn|mst|tax code)(?:[\s:：.()\-–]|&nbsp;|<[^<>]*>){0,12})(\d{10}(?:-\d{3})?)(?!-?\d)/giu;
+/** Ký tự Unicode không bao giờ dùng trong văn bản (noncharacter): tạm thay chữ số của mã số thuế để các regex SĐT bỏ qua. */
+const SHIELD_BASE = 0xfdd0;
+
+/** Che mã số thuế có nhãn trước khi ẩn SĐT. Nhận cả chữ thuần lẫn HTML (nhãn và số có thể nằm ở hai thẻ khác nhau). */
+export const shieldTaxCodes = (text: string): string =>
+  text.replace(TAX_CODE_RE, (_m, label: string, code: string) => label + code.replace(/\d/g, (d) => String.fromCharCode(SHIELD_BASE + Number(d))));
+export const unshieldTaxCodes = (text: string): string =>
+  text.replace(/[\ufdd0-\ufdd9]/g, (c) => String(c.charCodeAt(0) - SHIELD_BASE));
+
 const CONTACT_LABEL_RE =
   /^(nguoi lien he|lien he|thong tin lien he|contact|contact person|ho ten|ho va ten|email|e mail|dien thoai|so dien thoai|sdt|dt|di dong|hotline|zalo|skype|facebook)\b/;
 
@@ -46,8 +62,13 @@ export function createRedactStats(): RedactStats {
   return { emails: 0, phones: 0, names: 0 };
 }
 
-/** Thay email, SĐT và tên người liên hệ trong chuỗi bằng REDACTED. */
+/** Thay email, SĐT và tên người liên hệ trong chuỗi bằng REDACTED; giữ mã số thuế có nhãn. */
 export function redactPii(text: string, stats?: RedactStats, ctx?: NameContext): string {
+  return unshieldTaxCodes(redactShielded(shieldTaxCodes(text), stats, ctx));
+}
+
+/** Như redactPii nhưng cho chuỗi đã qua shieldTaxCodes; người gọi tự unshieldTaxCodes kết quả. */
+export function redactShielded(text: string, stats?: RedactStats, ctx?: NameContext): string {
   const noNumbers = text
     .replace(EMAIL_RE, () => {
       if (stats) stats.emails++;

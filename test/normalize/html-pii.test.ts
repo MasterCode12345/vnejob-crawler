@@ -68,6 +68,17 @@ describe('sanitizeJobHtml', () => {
     expect(stats).toEqual({ emails: 1, phones: 2, names: 0 });
   });
 
+  it('giữ mã số thuế khi nhãn và số ở hai thẻ khác nhau, vẫn ẩn SĐT cùng khối', () => {
+    const stats = createRedactStats();
+    expect(sanitizeJobHtml('<p><strong>MST:</strong>&nbsp;0312381417 - ĐT: 0909123456</p>', stats)).toBe(
+      `<p><strong>MST:</strong> 0312381417 - ĐT: ${REDACTED}</p>`,
+    );
+    expect(stats).toEqual({ emails: 0, phones: 1, names: 0 });
+    expect(sanitizeJobHtml('<table><tr><td>Mã số thuế</td><td>0312381417-001</td></tr><tr><td>0909123456</td></tr></table>')).toBe(
+      `<p>Mã số thuế</p><p>0312381417-001</p><p>${REDACTED}</p>`,
+    );
+  });
+
   it('không đổi HTML không có PII và giữ &amp; &lt;', () => {
     const html = '<p>R&amp;D &lt; 5 năm, <em>lương 15.000.000</em></p>';
     expect(sanitizeJobHtml(html)).toBe(html);
@@ -108,6 +119,18 @@ describe('redactPii', () => {
     ['Tel: +1 (408) 555-0199, Fremont CA', `Tel: ${REDACTED}, Fremont CA`],
     ['Phone: +65 6123 4567', `Phone: ${REDACTED}`],
     ['Điện thoại liên hệ: 024 2220 0282 - Máy lẻ 174', `Điện thoại liên hệ: ${REDACTED} - Máy lẻ 174`],
+    // Mã số thuế đứng cạnh SĐT: giữ mã, vẫn ẩn SĐT
+    ['MST: 0312381417 - ĐT: 0909123456', `MST: 0312381417 - ĐT: ${REDACTED}`],
+    ['MST: 0312381417, 0909123456', `MST: 0312381417, ${REDACTED}`],
+    ['0909123456 MST 0312381417', `${REDACTED} MST 0312381417`],
+    // Có chữ MST nhưng không phải mã số thuế ngay sau nhãn, hoặc sai định dạng
+    ['Hỏi về mã số thuế gọi 0909123456', `Hỏi về mã số thuế gọi ${REDACTED}`],
+    ['MST cá nhân: 0312381417', `MST cá nhân: ${REDACTED}`],
+    ['MST: 0909 123 456', `MST: ${REDACTED}`],
+    ['MST: 0909.123.456', `MST: ${REDACTED}`],
+    ['MST: +84909123456', `MST: ${REDACTED}`],
+    ['MST: 02838221234', `MST: ${REDACTED}`],
+    ['Mã số: 0909123456', `Mã số: ${REDACTED}`],
   ])('%s', (input, expected) => {
     expect(redactPii(input)).toBe(expected);
   });
@@ -130,6 +153,15 @@ describe('redactPii', () => {
     'ĐT: 3 tháng',
     'Hotel 2023-2024 rooms',
     'Công ty có mã số thuế 3703312110',
+    // Lỗi thật: "MST: 0312381417" của KOTITI bị ẩn như SĐT
+    'MST: 0312381417',
+    'Mã số thuế: 0312381417',
+    'MÃ SỐ THUẾ : 0312381417.',
+    'Mã số thuế (MST): 0312381417',
+    'Mã số doanh nghiệp: 0312381417-001',
+    'Mã số DN 0312381417 do Sở KHĐT cấp',
+    'Tax code: 0312381417',
+    'Mã số thuế\n0312381417',
   ])('không ẩn nhầm: %s', (input) => {
     expect(redactPii(input)).toBe(input);
   });

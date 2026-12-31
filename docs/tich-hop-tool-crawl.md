@@ -60,6 +60,7 @@ Tên trường trùng tên cột của `crawler_runs`, nên có thể ghi thẳn
 | `inserted`, `updated`, `duplicates`, `failed` | Công ty mới, được điền thêm, đã có, lỗi |
 | `message` | Câu tóm tắt để hiển thị, gồm cả số tin |
 | `jobsInserted`, `jobsUpdated`, `jobsSkipped`, `jobsFailed` | Tin mới, được gia hạn, bỏ qua, lỗi. `crawler_runs` không có cột cho phần này |
+| `industryFilled`, `taxCodeFilled` | Số công ty được điền lĩnh vực, mã số thuế. `crawler_runs` không có cột cho phần này |
 | `stopReason` | `null`: chạy xong. `blocked`: nghi bị CareerViet chặn. `error`: dừng vì lỗi khác |
 | `errors` | Danh sách `{ scope, ref, reason }`, tối đa 100 dòng |
 | `requests` | Số request đã gửi |
@@ -130,9 +131,25 @@ while (!s.done) {
 - Trùng tên hoặc website với nhà tuyển dụng đã đăng ký (`employer_profiles`): không nhập công ty lẫn tin, ghi lý do vào `errors` và `message`.
 
 **Cập nhật** (`updateExisting = true`)
-- Chỉ điền `address`, `province`, `website`, `company_type`, `company_size`, `logo_url`, `description` khi đang trống. Giá trị có sẵn, kể cả mặc định như "Công ty TNHH", được giữ nguyên.
+- Chỉ điền `address`, `province`, `website`, `company_type`, `company_size`, `logo_url`, `description`, `industry`, `tax_code` khi đang trống. Giá trị có sẵn, kể cả mặc định như "Công ty TNHH", được giữ nguyên.
 - CareerViet gia hạn tin: chỉ đổi `deadline` và `updated_at`.
 - Công ty mà CareerViet cũng không có thông tin (vd không ghi website) sẽ được thử lại ở mỗi lần bật cập nhật, sau các công ty có tin mới.
+
+**Lĩnh vực và mã số thuế** (`enrich`, mặc định bật, không tốn thêm request)
+- `industry`: ngành xuất hiện trong nhiều tin nhất, tính trên các tin của công ty được tải trong lần chạy. Ngành này phải có trong ít nhất 2 tin và nhiều hơn hẳn ngành thứ hai; không thì để trống.
+  - Công ty tuyển dụng hộ hoặc cung ứng nhân sự (tên chứa từ khóa trong `staffingKeywords` của [`value-maps.json`](../src/adapters/vnejob/value-maps.json), vd "headhunter", "nhân sự", "HR") luôn để trống, vì tin của họ là tuyển cho khách hàng.
+  - Không tính các ngành chỉ nói về vị trí đang tuyển (`functionOnlyIndustries` trong cùng file, vd "Bán hàng / Kinh doanh", "Kế toán / Kiểm toán").
+  - Đây là ngành CareerViet gắn cho **tin**, nên vẫn có thể lệch với ngành của công ty.
+- `tax_code`: chỉ lấy khi công ty tự ghi trong phần giới thiệu trên CareerViet và đủ mọi điều kiện:
+  - cả bài chỉ có đúng một mã, đứng ngay sau nhãn "Mã số thuế", "MST" hoặc "Mã số doanh nghiệp";
+  - đúng 10 số hoặc 10 số-3 số, và đúng số kiểm tra;
+  - tên pháp lý gần nhất đứng trước mã (nếu có) là tên công ty đó;
+  - loại hình không phải "Cá nhân".
+- Rất ít công ty tự ghi mã số thuế (2/236 trong dữ liệu thử), nên đa số để trống. Các nguồn khác đã khảo sát: [`khao-sat-bo-sung-mst.md`](khao-sat-bo-sung-mst.md).
+- `founded_year` luôn để trống, vì năm ghi trong phần giới thiệu hay là năm của tập đoàn mẹ.
+- Công ty đã có: chỉ điền khi `updateExisting = true` và cột đang trống. Công ty chỉ khớp nhờ trùng website thì không điền mã số thuế.
+- Không có hàm chạy bù riêng cho dữ liệu cũ. Dữ liệu cũ được bổ sung dần, khi công ty được xử lý lại vì có tin mới hoặc còn thiếu thông tin khác. Riêng việc thiếu lĩnh vực hoặc mã số thuế không làm công ty bị tải lại, vì đa số công ty không có hai mục này và sẽ bị tải lại ở mọi lần chạy.
+- Lĩnh vực được ghi sau khi tải xong tin của công ty. Lần chạy bị ngắt giữa chừng thì công ty đang xử lý có thể thiếu lĩnh vực.
 
 **Tin**
 - Mỗi công ty xét 10 tin mới nhất; tin cũ hơn không được lấy.
@@ -150,6 +167,7 @@ Tham số thứ ba của `runCareerVietCrawl` và `startRun`, thứ ba của `st
 | Tùy chọn | Mặc định | Ý nghĩa |
 |---|---|---|
 | `maxJobsPerCompany` | `10` | Số tin mới nhất xét cho mỗi công ty |
+| `enrich` | `true` | Điền lĩnh vực và mã số thuế, xem mục 6 |
 | `logRun` | `false` | Tự ghi `crawler_runs` |
 | `runSource` | `'careerviet'` | Cột `crawler_runs.source` |
 | `runStatus` | `{ running: 'running', completed: 'completed', failed: 'failed' }` | Cột `crawler_runs.status` |
@@ -166,7 +184,7 @@ Tham số thứ ba của `runCareerVietCrawl` và `startRun`, thứ ba của `st
 | `mapping.applicationMethod` | `'VNeJOB'` | Cột `application_method` |
 | `mapping.contentFormat` | `'html'` | `'text'` nếu trang hiển thị chữ thuần |
 
-Bảng quy đổi cấp bậc, hình thức, học vấn, loại hình nằm trong [`value-maps.json`](../src/adapters/vnejob/value-maps.json); chi tiết từng cột ở [`mapping-vnejob.md`](mapping-vnejob.md). Sửa file này hoặc sửa `src/core` xong thì chạy `npm run build:toolcrawl` và chép lại hai file ở mục 1.
+Bảng quy đổi cấp bậc, hình thức, học vấn, loại hình, từ khóa công ty tuyển dụng hộ và các ngành không tính vào lĩnh vực nằm trong [`value-maps.json`](../src/adapters/vnejob/value-maps.json); chi tiết từng cột ở [`mapping-vnejob.md`](mapping-vnejob.md). Sửa file này hoặc sửa `src/core` xong thì chạy `npm run build:toolcrawl` và chép lại hai file ở mục 1.
 
 ## 8. Lần chạy đầu tiên
 

@@ -269,6 +269,87 @@ describe('updateExisting', () => {
   });
 });
 
+describe('enrich: lĩnh vực và mã số thuế', () => {
+  const MST = '0312381417';
+  const c = () => company(1, 3, { intro: `<p>Công ty TNHH Số 1</p><p>MST: ${MST}</p>`, jobs: [['Xây dựng', 'Kiến trúc'], ['Xây dựng'], ['Kế toán']].map((industries, i) => ({ id: jid(1, i), industries })) });
+  const site = (x: FakeCompany) => new FakeSite([x], [[[x.id, x.jobs[0]!.id]]]);
+
+  it('công ty mới: điền cả hai, không thêm request, năm thành lập để trống', async () => {
+    const s = site(c());
+    const r = await run(s);
+    expect(r).toMatchObject({ inserted: 1, updated: 0, industryFilled: 1, taxCodeFilled: 1, errors: [] });
+    expect(r.message).toContain('Bổ sung từ CareerViet: 1 lĩnh vực, 1 mã số thuế.');
+    expect(rows('imported_companies')[0]).toMatchObject({ industry: 'Xây dựng', tax_code: MST, founded_year: '', email: '', hotline: '' });
+    const off = site(c());
+    db = createD1();
+    const r2 = await run(off, {}, { enrich: false });
+    expect(r2).toMatchObject({ industryFilled: 0, taxCodeFilled: 0 });
+    expect(r2.message).not.toContain('Bổ sung');
+    expect(rows('imported_companies')[0]).toMatchObject({ industry: '', tax_code: '' });
+    expect(off.calls).toEqual(s.calls);
+  });
+
+  it('chỉ có một tin, hoặc là công ty tuyển dụng hộ: để trống', async () => {
+    const one = c();
+    one.jobs = [{ id: jid(1, 0), industries: ['Nhân sự'] }];
+    expect((await run(site(one))).industryFilled).toBe(0);
+    db = createD1();
+    expect((await run(site({ ...c(), name: 'Công ty TNHH Talent Một' }))).industryFilled).toBe(0);
+    expect(rows('imported_companies')[0].industry).toBe('');
+  });
+
+  it('ngành hòa thì để trống', async () => {
+    const x = c();
+    x.jobs = [0, 1].map((i) => ({ id: jid(1, i), industries: ['A', 'B'] }));
+    expect((await run(site(x))).industryFilled).toBe(0);
+    expect(rows('imported_companies')[0].industry).toBe('');
+  });
+
+  it('công ty đã có: chỉ điền khi bật updateExisting và cột đang trống; tính là cập nhật', async () => {
+    const full = { name: 'Công ty TNHH Số 1', address: 'a', website: 'https://a.vn', company_type: 'a', company_size: 'a', logo_url: 'a', description: 'a', province: 'a' };
+    seedCompany(full);
+    expect(await run(site(c()))).toMatchObject({ updated: 0, duplicates: 1, industryFilled: 0, taxCodeFilled: 0 });
+    expect(rows('imported_companies')[0]).toMatchObject({ industry: '', tax_code: '' });
+
+    db = createD1();
+    seedCompany({ ...full, tax_code: 'admin' });
+    expect(await run(site(c()), { updateExisting: true })).toMatchObject({ scanned: 1, updated: 1, duplicates: 0, industryFilled: 1, taxCodeFilled: 0 });
+    expect(rows('imported_companies')[0]).toMatchObject({ industry: 'Xây dựng', tax_code: 'admin' });
+
+    db = createD1();
+    seedCompany({ ...full, industry: 'admin' });
+    expect(await run(site(c()), { updateExisting: true })).toMatchObject({ updated: 1, industryFilled: 0, taxCodeFilled: 1 });
+    expect(rows('imported_companies')[0]).toMatchObject({ industry: 'admin', tax_code: MST });
+  });
+
+  it('khớp với công ty đã có chỉ nhờ website: không điền mã số thuế', async () => {
+    seedCompany({ name: 'Công ty khác cùng tập đoàn', website: 'congty1.vn' });
+    expect((await run(site(c()), { updateExisting: true })).taxCodeFilled).toBe(0);
+    expect(rows('imported_companies')[0].tax_code).toBe('');
+  });
+
+  it('thiếu lĩnh vực hoặc mã số thuế không làm công ty bị tải lại ở mỗi lần cập nhật', async () => {
+    const x = company(1, 1);
+    await run(site(x));
+    const again = site(x);
+    await run(again, { updateExisting: true });
+    expect(again.calls).toHaveLength(2);
+  });
+
+  it('chạy theo lô cho cùng kết quả', async () => {
+    let s = await startRun(P(), deps(site(c())));
+    const d = deps(site(c()));
+    let steps = 0;
+    while (!s.done) {
+      s = await stepRun(s.cursor!, d, { stepBudgetMs: 1 });
+      steps++;
+    }
+    expect(steps).toBeGreaterThan(3);
+    expect(s.result).toMatchObject({ inserted: 1, industryFilled: 1, taxCodeFilled: 1 });
+    expect(rows('imported_companies')[0]).toMatchObject({ industry: 'Xây dựng', tax_code: MST });
+  });
+});
+
 describe('logo', () => {
   const c = company(1, 1);
   const site = () => new FakeSite([c], [[[c.id, c.jobs[0]!.id]]]);

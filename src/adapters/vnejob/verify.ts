@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { htmlToText } from '../../normalize/html.js';
+import { isValidTaxCode } from './enrich.js';
 import { redactPii } from '../../normalize/pii.js';
 import { COMPANY_ID_PREFIX, COMPANY_SOURCE, JOB_ID_PREFIX, JOB_SOURCE } from './config.js';
 import { D1_MAX_STATEMENT_BYTES } from './sql.js';
@@ -131,12 +132,14 @@ export async function verifyExport(dir: string, schemaFile: string): Promise<Ver
 
     const contact = bad(
       `SELECT id FROM employer_jobs WHERE contact_name<>'' OR contact_email<>'' OR contact_phone<>'' OR application_email<>''
-       UNION ALL SELECT id FROM imported_companies WHERE email<>'' OR hotline<>'' OR tax_code<>''`,
+       UNION ALL SELECT id FROM imported_companies WHERE email<>'' OR hotline<>''`,
     );
     check('Các cột liên hệ đều trống', contact.length === 0, list(contact));
+    const badTax = companies.filter((c) => c.tax_code && !isValidTaxCode(c.tax_code)).map((c) => c.id);
+    check('Mã số thuế (nếu có) đúng định dạng và số kiểm tra', badTax.length === 0, list(badTax));
     const leaks = [...jobs, ...companies]
       .filter((r) =>
-        Object.entries(r).some(([k, v]) => typeof v === 'string' && !/_url$|^id$|_id$|^website$|slug$/.test(k) && redactPii(htmlToText(v)) !== htmlToText(v)),
+        Object.entries(r).some(([k, v]) => typeof v === 'string' && !/_url$|^id$|_id$|^website$|slug$|^tax_code$/.test(k) && redactPii(htmlToText(v)) !== htmlToText(v)),
       )
       .map((r) => r.id);
     check('Không còn SĐT, email, tên người liên hệ trong nội dung', leaks.length === 0, list(leaks));
@@ -159,6 +162,26 @@ export async function verifyExport(dir: string, schemaFile: string): Promise<Ver
       check(
         'Nạp lại giữ phần VNeJOB đã sửa (trạng thái, lượt xem, MST), vẫn cập nhật nội dung tin',
         j.status === 'hidden' && j.view_count === 9 && j.title === jobs[0]!.title && c.tax_code === 'mst' && c.is_featured === 1,
+      );
+
+      // Công ty đã nạp từ trước khi có lĩnh vực / MST: cột trống được điền, cột đã có giá trị thì giữ.
+      const got = () => new Map((db.prepare('SELECT id, tax_code, industry FROM imported_companies').all() as ImportedCompanyRow[]).map((r) => [r.id, r]));
+      db.exec("UPDATE imported_companies SET tax_code='', industry=' '");
+      importSql();
+      const filled = got();
+      db.exec("UPDATE imported_companies SET tax_code='', industry='đã sửa'");
+      importSql();
+      const mixed = got();
+      const wrong = companies
+        .filter((r) => {
+          const [f, m] = [filled.get(r.id), mixed.get(r.id)];
+          return f?.tax_code !== r.tax_code || f?.industry !== r.industry || m?.tax_code !== r.tax_code || m?.industry !== 'đã sửa';
+        })
+        .map((r) => r.id);
+      check(
+        'Nạp lại điền lĩnh vực và MST khi đang trống, giữ nguyên khi đã có giá trị',
+        wrong.length === 0,
+        list(wrong) || `${companies.filter((r) => r.industry).length} lĩnh vực, ${companies.filter((r) => r.tax_code).length} MST`,
       );
 
       db.exec(TABLES.map((t) => `DELETE FROM ${t};`).join(''));

@@ -1,4 +1,4 @@
-import { foldKey } from '../normalize/text.js';
+import { companyNameKey } from '../adapters/vnejob/company-name.js';
 import type { D1Like } from './types.js';
 
 /** Website dùng chung cho nhiều công ty: không dùng để nhận diện. */
@@ -15,16 +15,6 @@ export function websiteKey(website: string | null | undefined): string {
   } catch {
     return '';
   }
-}
-
-/** Tên không dấu, đưa các cách viết tắt loại hình về một dạng ("CTCP ABC" = "Công ty CP ABC" = "Công ty Cổ phần ABC"). */
-export function companyNameKey(name: string | null | undefined): string {
-  return foldKey(name ?? '')
-    .replace(/^ctcp\b/, 'cong ty co phan')
-    .replace(/^(cty|c ty)\b/, 'cong ty')
-    .replace(/^cong ty cp\b/, 'cong ty co phan')
-    .replace(/\btrach nhiem huu han\b/, 'tnhh')
-    .replace(/\b(mtv|1 thanh vien|1 tv)\b/, 'mot thanh vien');
 }
 
 /** Mã công ty CareerViet trong URL nguồn, hoặc trong id do crawler này tạo. */
@@ -52,7 +42,10 @@ export interface CompanyProbe {
   website?: string | null;
 }
 
-/** Các cột được phép điền khi đang trống. */
+/**
+ * Các cột trang công ty CareerViet thường có, điền khi đang trống. Thiếu một cột là đủ để tải lại công ty khi cập nhật,
+ * nên KHÔNG thêm tax_code và industry: đa số công ty không có hai mục này và sẽ bị tải lại mãi.
+ */
 export const FILLABLE = ['address', 'website', 'company_type', 'company_size', 'logo_url', 'description'] as const;
 
 /** Công ty đã có trong D1: imported_companies (kể cả không do crawler tạo) và nhà tuyển dụng đã đăng ký. */

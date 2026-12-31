@@ -218,6 +218,7 @@ async function cmdExportVnejob(argv: string[]): Promise<number> {
   console.log('\n================ XUẤT CHO VNeJOB ================');
   console.log(`Staging         : ${x.stagingJobs} tin, ${x.stagingCompanies} công ty`);
   console.log(`Xuất ra         : ${x.jobs.length} tin, ${x.companies.length} công ty${x.jobs.length < x.eligibleJobs ? ` (bản mẫu, đủ điều kiện ${x.eligibleJobs} tin)` : ''}`);
+  console.log(`Bổ sung công ty : ${x.companies.filter((c) => c.industry).length} lĩnh vực, ${x.companies.filter((c) => c.tax_code).length} mã số thuế`);
   console.log(`Bỏ qua          : ${x.skipped.length} tin`);
   for (const s of skippedByReason(x)) if (s.count) console.log(`  - ${String(s.count).padStart(4)}  ${SKIP_REASONS[s.reason]}`);
   const unmapped = x.notes.filter((n) => n.kind === 'unmapped').length;

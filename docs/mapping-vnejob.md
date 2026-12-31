@@ -20,8 +20,8 @@ Thứ tự nạp: `imported_companies` → `employer_jobs` → `imported_job_sou
 | `id` | `"careerviet-company-" + source_company_id` | bỏ qua công ty | Có |
 | `name` | `name` | bỏ qua công ty | Có |
 | `short_name` | `name` bỏ phần loại hình ở đầu ("Công ty TNHH", "Công ty Cổ phần", "CTCP"…), giữ dấu | `name` | Hỏi #9 |
-| `industry` | `''`. CareerViet chỉ có ngành của từng tin, không có ngành của công ty | `''` | Hỏi #9 |
-| `tax_code` | `''` | | Có |
+| `industry` | Ngành xuất hiện trong nhiều tin nhất của công ty, xem [mục 6.5](#65-lĩnh-vực-và-mã-số-thuế) | `''` (hầu hết công ty) | Hỏi #9 |
+| `tax_code` | Mã công ty tự ghi trong `description_html`, chỉ khi chắc chắn, xem [mục 6.5](#65-lĩnh-vực-và-mã-số-thuế) | `''` (hầu hết công ty) | Có |
 | `email` | `''` | | Có |
 | `logo_url` | `logo_url`, hoặc `''` khi `VNEJOB_LOGO_MODE=empty`; ảnh mặc định của CareerViet (`logo-default.png`, 7 công ty) → `''` | `''` | Hỏi #10 |
 | `created_at` | `companies.created_at` (lần đầu crawl) | | Hỏi #3 |
@@ -35,7 +35,7 @@ Thứ tự nạp: `imported_companies` → `employer_jobs` → `imported_job_sou
 | `province` | Phần cuối của `address`, chỉ khi đúng là tên tỉnh; đổi sang 34 tỉnh | `''` (khoảng 38 công ty) | Có |
 | `website` | `website` | `''` (47 công ty) | Có |
 | `hotline` | `''` | | Có |
-| `founded_year` | `''` (nguồn không có) | | Có |
+| `founded_year` | `''`. Phần giới thiệu có khi ghi năm, nhưng dễ nhầm với năm của tập đoàn mẹ | | Có |
 | `description` | `description_html` | `''` | Hỏi #6 |
 | `seo_slug` | slug không dấu của `name` + `"-"` + `source_company_id` viết thường | | Hỏi #1 |
 | `is_featured` | `0` | | DDL |
@@ -253,7 +253,7 @@ Khi `id` đã tồn tại, chỉ cập nhật phần nội dung lấy từ Caree
 
 | Bảng | Không ghi đè khi chạy lại |
 |---|---|
-| `imported_companies` | `created_at`, `status`, `is_featured`, `seo_slug`, `tax_code`, `email`, `hotline`, `founded_year`, `industry`, `ward` |
+| `imported_companies` | `created_at`, `status`, `is_featured`, `seo_slug`, `email`, `hotline`, `founded_year`, `ward`; riêng `tax_code` và `industry` được điền khi đang trống, đã có giá trị thì giữ |
 | `employer_jobs` | `created_at`, `status`, `employer_id`, `view_count`, `seo_code`, `posted_by_user_id`, ba cột `contact_*`, `application_method`, `application_email`, `district`, `ward`, mọi cột id danh mục |
 | `imported_job_sources` | `job_id`, `imported_at` |
 
@@ -264,6 +264,25 @@ Schema có sẵn `crawler_runs` và `careerviet_job_queue`, nên VNeJOB có th�
 - `npm run verify:vnejob` kiểm tra các quy tắc này trên SQLite dựng từ `vnejob-schema.sql`.
 
 Nạp thẳng vào DB sẽ không tạo dòng trong `job_published_events`, nên có thể không kích hoạt thông báo việc mới cho ứng viên.
+
+### 6.5 Lĩnh vực và mã số thuế
+
+Lấy từ dữ liệu CareerViet đã có, không thêm request. Code: [`enrich.ts`](../src/adapters/vnejob/enrich.ts), dùng chung cho `export:vnejob` và Tool Crawl (tùy chọn `enrich`, mặc định bật; `export:vnejob` luôn bật).
+
+**`industry`**
+- Đếm số tin có mỗi ngành, lấy ngành có nhiều tin nhất. Ngành này phải có trong ít nhất 2 tin và nhiều hơn hẳn ngành thứ hai; không thì để trống.
+- Không điền cho công ty tuyển dụng hộ, headhunter, cung ứng nhân sự, vì tin của họ là tuyển cho khách hàng. Nhận ra bằng từ khóa trong tên, danh sách `staffingKeywords` ở [`value-maps.json`](../src/adapters/vnejob/value-maps.json). So khớp trọn từ, không phân biệt hoa thường và dấu, nên "HR" không khớp với "Thrive". `match-report.md` liệt kê các công ty bị loại để kiểm tra.
+- `export:vnejob` tính trên mọi tin của công ty trong staging, kể cả tin hết hạn. Tool Crawl tính trên các tin tải được trong lần chạy.
+- Không tính 21 ngành chỉ nói về vị trí đang tuyển hoặc quá chung chung (vd "Bán hàng / Kinh doanh", "Kế toán / Kiểm toán", "Ngành khác"): danh sách `functionOnlyIndustries` ở `value-maps.json`, tên phải giống CareerViet. Trong đó "Tư vấn" và "Bảo trì / Sửa chữa" cũng có thể là ngành thật của công ty; vẫn loại vì thà để trống còn hơn điền nhầm. Muốn tính lại ngành nào thì gỡ khỏi danh sách. Các ngành vừa là ngành kinh doanh vừa là chức năng (vd Vận chuyển / Giao nhận / Kho vận, CNTT - Phần mềm, Tài chính / Đầu tư) vẫn được tính.
+- Hạn chế: đây là ngành của tin, không phải của công ty, nên vẫn có thể lệch khi công ty có ít tin.
+
+**`tax_code`**: phải đủ mọi điều kiện, thiếu một là để trống.
+- Cả phần giới thiệu chỉ có đúng một mã, đứng ngay sau nhãn "Mã số thuế", "MST" hoặc "Mã số doanh nghiệp". Không nhận "Số giấy chứng nhận đăng ký doanh nghiệp", vì số giấy chứng nhận cũ có thể khác mã số thuế.
+- Đúng 10 số hoặc 10 số-3 số (chi nhánh), và chữ số thứ 10 đúng số kiểm tra.
+- Tên pháp lý gần nhất đứng trước mã, nếu có, là tên công ty đó. Nhờ vậy không lấy mã của công ty mẹ hay đối tác.
+- Loại hình không phải "Cá nhân".
+
+Khi nạp lại file SQL, hai cột này chỉ được điền nếu đang trống, đã có giá trị thì giữ nguyên (mục 6.4). `verify:vnejob` kiểm tra cả hai trường hợp.
 
 ---
 
@@ -296,5 +315,5 @@ SELECT id, code, name, type FROM provinces WHERE status = 'active' ORDER BY sort
 | 6 | `description`, `requirements`, `benefits` và mô tả công ty hiển thị HTML hay chữ thuần? | HTML đã làm sạch (`p, br, ul, ol, li, strong, em, b, i`) |
 | 7 | Tin nhập hiển thị luôn hay chờ duyệt? Giá trị `status` cho tin chờ duyệt và tin hết hạn là gì? | `published`; bỏ qua tin hết hạn |
 | 8 | Ứng viên nộp hồ sơ ở đâu? Tin không có email liên hệ, nên hồ sơ nộp trên VNeJOB có thể không tới nhà tuyển dụng | `application_method = "VNeJOB"` |
-| 9 | `seo_code` để `NULL` thì trang tin có mở được không? `locations` dùng định dạng JSON nào? Có bắt buộc điền `industry` và `short_name` của công ty không? | `NULL`; định dạng ở mục 2; `industry` rỗng |
+| 9 | `seo_code` để `NULL` thì trang tin có mở được không? `locations` dùng định dạng JSON nào? Có bắt buộc điền `industry` và `short_name` của công ty không? | `NULL`; định dạng ở mục 2; `industry` theo mục 6.5, rỗng khi không xác định được |
 | 10 | Dùng link logo của CareerViet hay tải về lưu trên VNeJOB? | Dùng link gốc |
